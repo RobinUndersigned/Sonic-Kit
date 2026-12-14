@@ -6,7 +6,7 @@ Lightweight TypeScript audio toolkit for non-destructive buffer operations, filt
 
 - Immutable workflow with `AudioProject`
 - Classic editing operations: trim, gain, fade, reverse, normalize
-- Biquad Filter: `lowpass`, `highpass`, `peaking`, `lowshelf`, `highshelf`, `notch`
+- Biquad Filter: `lowpass`, `highpass`, `peaking`, `lowshelf`, `highshelf`, `notch`, with analog-matched coefficients (see [Filter Design](#filter-design))
 - Three-band EQ for quick tone shaping
 - Eight-band parametric EQ with a free type, frequency, gain and Q per band, plus band configuration presets
 - Browser adapters for `File` <-> `AudioData` <-> `AudioBuffer`
@@ -42,6 +42,17 @@ const project = AudioProject
 const result = project.render();
 console.log(result.duration);
 ```
+
+## Filter Design
+
+`createBiquadCoefficients` creates the filter shapes of the Audio EQ Cookbook, but fits the coefficients to the analog filter after Martin Vicanek, ["Matched Second Order Digital Filters"](https://vicanek.de/articles/BiquadFits.pdf) (2016), instead of using the bilinear transform. The bilinear transform compresses the response towards the Nyquist frequency, so a lowpass would get steeper and a bell narrower the higher its frequency. The matched coefficients keep the slopes and bandwidths of the analog filter up to Nyquist:
+
+- `lowpass`, `highpass` and `peaking` match the analog response at the cutoff or center frequency.
+- `lowshelf` and `highshelf` match the analog shelf at DC, at Nyquist and at the center frequency, or at 75 % of Nyquist for higher center frequencies.
+- `notch` removes the center frequency completely.
+- Cuts of `peaking`, `lowshelf` and `highshelf` are the exact inverse of the boost with the same absolute gain.
+
+The filter, the three-band EQ and the eight-band EQ all use these coefficients.
 
 ## Eight-Band Parametric EQ
 
