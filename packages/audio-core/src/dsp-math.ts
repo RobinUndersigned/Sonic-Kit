@@ -16,6 +16,9 @@ export type BiquadCoefficients = {
   a2: number;
 };
 
+/** Coefficients of a transparent biquad that passes the signal through unchanged. */
+export const IDENTITY_BIQUAD: Readonly<BiquadCoefficients> = Object.freeze({ b0: 1, b1: 0, b2: 0, a1: 0, a2: 0 });
+
 type BiquadPoles = Pick<BiquadCoefficients, "a1" | "a2">;
 type BiquadZeros = Pick<BiquadCoefficients, "b0" | "b1" | "b2">;
 type ShelfType = Extract<FilterType, "lowshelf" | "highshelf">;

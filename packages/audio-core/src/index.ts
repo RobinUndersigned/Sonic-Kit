@@ -6,6 +6,7 @@ export type {
   EightBandEqPreset,
   FilterType,
   RenderedAudio,
+  ThreeBandEqOptions,
   TimeRange,
 } from "./types";
 
@@ -30,6 +31,7 @@ export {
   getBiquadMagnitudeDb,
   filterTypeUsesGain,
   filterTypeUsesQ,
+  IDENTITY_BIQUAD,
   type BiquadCoefficients,
 } from "./dsp-math";
 
@@ -37,6 +39,16 @@ export {
   EIGHT_BAND_EQ_BAND_COUNT,
   getEightBandEqResponseDb,
 } from "./eight-band-eq";
+
+export {
+  THREE_BAND_EQ_BAND_COUNT,
+  createThreeBandEqCoefficients,
+} from "./three-band-eq";
+
+export {
+  StreamingFilterChain,
+  type StreamingFilterChainOptions,
+} from "./streaming-filter-chain";
 
 export {
   DEFAULT_EIGHT_BAND_EQ_BANDS,

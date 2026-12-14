@@ -2,12 +2,7 @@ import {AudioData, EightBandEqOptions, FilterOptions, ThreeBandEqOptions, TimeRa
 import {cloneEmptyAudioData, createAudioData} from "./audio-data";
 import {createBiquadCoefficients, type BiquadCoefficients} from "./dsp-math";
 import {createEightBandEqCoefficients, DEFAULT_EIGHT_BAND_EQ_OUTPUT_GAIN_DB} from "./eight-band-eq";
-
-const DEFAULT_THREE_BAND_LOW_FREQUENCY = 200;
-const DEFAULT_THREE_BAND_MID_FREQUENCY = 1_000;
-const DEFAULT_THREE_BAND_HIGH_FREQUENCY = 6_000;
-const DEFAULT_THREE_BAND_MID_Q = 1;
-const DEFAULT_THREE_BAND_OUTPUT_GAIN_DB = 0;
+import {createThreeBandEqCoefficients, DEFAULT_THREE_BAND_EQ_OUTPUT_GAIN_DB} from "./three-band-eq";
 
 /**
  * Returns a new buffer trimmed to a given time range.
@@ -237,35 +232,11 @@ export function threeBandEqBuffer(
   audio: AudioData,
   options: ThreeBandEqOptions,
 ): AudioData {
-  const lowFrequency = options.lowFrequency ?? DEFAULT_THREE_BAND_LOW_FREQUENCY;
-  const midFrequency = options.midFrequency ?? DEFAULT_THREE_BAND_MID_FREQUENCY;
-  const highFrequency = options.highFrequency ?? DEFAULT_THREE_BAND_HIGH_FREQUENCY;
-  const midQ = options.midQ ?? DEFAULT_THREE_BAND_MID_Q;
-  const outputGainDb = options.outputGainDb ?? DEFAULT_THREE_BAND_OUTPUT_GAIN_DB;
-
-  const lowShelf = createBiquadCoefficients({
-    type: "lowshelf",
-    frequency: lowFrequency,
-    sampleRate: audio.sampleRate,
-    gainDb: options.lowGainDb,
-  });
-
-  const midPeak = createBiquadCoefficients({
-    type: "peaking",
-    frequency: midFrequency,
-    sampleRate: audio.sampleRate,
-    q: midQ,
-    gainDb: options.midGainDb,
-  });
-
-  const highShelf = createBiquadCoefficients({
-    type: "highshelf",
-    frequency: highFrequency,
-    sampleRate: audio.sampleRate,
-    gainDb: options.highGainDb,
-  });
-
-  return applyFilterChain(audio, [lowShelf, midPeak, highShelf], outputGainDb);
+  return applyFilterChain(
+    audio,
+    createThreeBandEqCoefficients(options, audio.sampleRate),
+    options.outputGainDb ?? DEFAULT_THREE_BAND_EQ_OUTPUT_GAIN_DB,
+  );
 }
 
 /**

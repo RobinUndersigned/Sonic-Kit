@@ -103,6 +103,18 @@ describe("dsp math", () => {
       );
     });
 
+    it.each(GAIN_FILTER_TYPES)("passes the signal through unchanged as a %s filter at 0 dB", type => {
+      const { b0, b1, b2, a1, a2 } = createBiquadCoefficients({
+        type,
+        frequency: 1_000,
+        sampleRate: DEFAULT_SAMPLE_RATE,
+        q: 2,
+        gainDb: 0,
+      });
+
+      expect([b0, b1, b2]).toEqual([expect.closeTo(1, 10), expect.closeTo(a1, 10), expect.closeTo(a2, 10)]);
+    });
+
     it("creates stable filters for all types across sample rates, frequencies, Q and gains", () => {
       const unstableFilters = createStabilityGridFilters().filter(
         options => !isStable(createBiquadCoefficients(options)),
