@@ -6,48 +6,26 @@ import {
   type AudioData,
   type EightBandEqPreset,
 } from "@sonic-kit/audio-core";
+import {
+  createEffectChainNode,
+  updateEffectChainNode,
+  type EffectSettings,
+  type FilterUiType,
+} from "./audio/effect-chain";
 import { EightBandEqPanel } from "./components/EightBandEqPanel.tsx";
 import type { EqBandSettings } from "./components/eight-band-eq-ui";
 import { FilterResponseChart } from "./components/FilterResponseChart.tsx";
 import { SliderControl } from "./components/SliderControl.tsx";
 import type {
+  RenderSettings,
   RenderWorkerResponse,
-  WorkerOperationSettings,
 } from "./workers/render-worker-types";
 
-type FilterUiType = "lowpass" | "highpass" | "peaking" | "lowshelf" | "highshelf";
 type PlaybackTarget = "source" | "rendered" | null;
 
-const SETTINGS_APPLY_DEBOUNCE_MS = 120;
+const RENDER_SETTINGS_APPLY_DEBOUNCE_MS = 120;
 
-type OperationSettings = {
-  trimStart: number;
-  trimEnd: number;
-  gainDb: number;
-  fadeIn: number;
-  fadeOut: number;
-  normalizePeakDb: number;
-  reverse: boolean;
-  filterEnabled: boolean;
-  filterType: FilterUiType;
-  filterFrequency: number;
-  filterQ: number;
-  filterGainDb: number;
-  eqEnabled: boolean;
-  lowGainDb: number;
-  midGainDb: number;
-  highGainDb: number;
-  outputGainDb: number;
-  lowFrequency: number;
-  midFrequency: number;
-  highFrequency: number;
-  midQ: number;
-  eightBandEqEnabled: boolean;
-  eightBandEqBands: readonly EqBandSettings[];
-  eightBandEqOutputGainDb: number;
-};
-
-const initialSettings: OperationSettings = {
+const initialRenderSettings: RenderSettings = {
   trimStart: 0,
   trimEnd: 0,
   gainDb: 0,
@@ -55,6 +33,9 @@ const initialSettings: OperationSettings = {
   fadeOut: 0,
   normalizePeakDb: -1,
   reverse: false,
+};
+
+const initialEffectSettings: EffectSettings = {
   filterEnabled: false,
   filterType: "lowpass",
   filterFrequency: 1200,
@@ -90,16 +71,19 @@ export default function App() {
   const playbackTargetRef = useRef<PlaybackTarget>(null);
   const renderJobRef = useRef(0);
   const renderWorkerRef = useRef<Worker | null>(null);
+  const effectChainNodeRef = useRef<AudioWorkletNode | null>(null);
 
   const [sourceAudio, setSourceAudio] = useState<AudioData | null>(null);
-  const [draftSettings, setDraftSettings] = useState(initialSettings);
-  const [appliedSettings, setAppliedSettings] = useState(initialSettings);
+  const [renderSettings, setRenderSettings] = useState(initialRenderSettings);
+  const [appliedRenderSettings, setAppliedRenderSettings] = useState(initialRenderSettings);
+  const [effectSettings, setEffectSettings] = useState(initialEffectSettings);
+  const [isEffectChainReady, setIsEffectChainReady] = useState(false);
   const [renderedAudio, setRenderedAudio] = useState<AudioData | null>(null);
   const [status, setStatus] = useState("Load an audio file to start.");
   const [isPlaying, setIsPlaying] = useState(false);
   const [playbackTarget, setPlaybackTarget] = useState<PlaybackTarget>(null);
 
-  const hasPendingSettings = draftSettings !== appliedSettings;
+  const hasPendingRenderSettings = renderSettings !== appliedRenderSettings;
 
   useEffect(() => {
     isPlayingRef.current = isPlaying;
@@ -149,13 +133,13 @@ export default function App() {
     if (!sourceAudio) return;
 
     const timeoutId = window.setTimeout(() => {
-      setAppliedSettings(draftSettings);
-    }, SETTINGS_APPLY_DEBOUNCE_MS);
+      setAppliedRenderSettings(renderSettings);
+    }, RENDER_SETTINGS_APPLY_DEBOUNCE_MS);
 
     return () => {
       window.clearTimeout(timeoutId);
     };
-  }, [draftSettings, sourceAudio]);
+  }, [renderSettings, sourceAudio]);
 
   useEffect(() => {
     if (!sourceAudio) return;
@@ -166,16 +150,25 @@ export default function App() {
     renderWorkerRef.current.postMessage({
       requestId: currentJob,
       audio: sourceAudio,
-      settings: appliedSettings as WorkerOperationSettings,
+      settings: appliedRenderSettings,
     });
-  }, [sourceAudio, appliedSettings]);
+  }, [sourceAudio, appliedRenderSettings]);
+
+  useEffect(() => {
+    const effectChainNode = effectChainNodeRef.current;
+    if (!isEffectChainReady || !effectChainNode) return;
+
+    updateEffectChainNode(effectChainNode, effectSettings);
+  }, [isEffectChainReady, effectSettings]);
 
   useEffect(() => {
     if (!renderedAudio) return;
     if (!isPlayingRef.current || playbackTargetRef.current !== "rendered") return;
 
-    const context = audioContextRef.current ?? new AudioContext();
-    audioContextRef.current = context;
+    const context = audioContextRef.current;
+    const effectChainNode = effectChainNodeRef.current;
+    if (!context || !effectChainNode) return;
+
     const elapsed = context.currentTime - playbackStartTimeRef.current;
 
     if (elapsed >= renderedAudio.duration) {
@@ -219,7 +212,7 @@ export default function App() {
     const safeOffset = Math.min(Math.max(0, elapsed), maxOffset);
 
     source.buffer = buffer;
-    source.connect(context.destination);
+    source.connect(effectChainNode);
     source.onended = () => {
       if (activeSourceRef.current !== source) return;
 
@@ -237,68 +230,70 @@ export default function App() {
     setStatus("Live update applied.");
   }, [renderedAudio]);
 
-  function updateSetting<Key extends keyof OperationSettings>(
+  function updateRenderSetting<Key extends keyof RenderSettings>(
     key: Key,
-    value: OperationSettings[Key],
+    value: RenderSettings[Key],
   ) {
-    setDraftSettings(previous => ({
+    setRenderSettings(previous => ({
+      ...previous,
+      [key]: value,
+    }));
+  }
+
+  function updateEffectSetting<Key extends keyof EffectSettings>(
+    key: Key,
+    value: EffectSettings[Key],
+  ) {
+    setEffectSettings(previous => ({
       ...previous,
       [key]: value,
     }));
   }
 
   function resetCoreOptions() {
-    const defaultTrimEnd = sourceAudio?.duration ?? initialSettings.trimEnd;
-
-    setDraftSettings(previous => ({
-      ...previous,
-      trimStart: initialSettings.trimStart,
-      trimEnd: defaultTrimEnd,
-      gainDb: initialSettings.gainDb,
-      fadeIn: initialSettings.fadeIn,
-      fadeOut: initialSettings.fadeOut,
-      normalizePeakDb: initialSettings.normalizePeakDb,
-      reverse: initialSettings.reverse,
-    }));
+    setRenderSettings({
+      ...initialRenderSettings,
+      trimEnd: sourceAudio?.duration ?? initialRenderSettings.trimEnd,
+    });
   }
 
   function resetFilterOptions() {
-    setDraftSettings(previous => ({
+    setEffectSettings(previous => ({
       ...previous,
-      filterEnabled: initialSettings.filterEnabled,
-      filterType: initialSettings.filterType,
-      filterFrequency: initialSettings.filterFrequency,
-      filterQ: initialSettings.filterQ,
-      filterGainDb: initialSettings.filterGainDb,
+      filterEnabled: initialEffectSettings.filterEnabled,
+      filterType: initialEffectSettings.filterType,
+      filterFrequency: initialEffectSettings.filterFrequency,
+      filterQ: initialEffectSettings.filterQ,
+      filterGainDb: initialEffectSettings.filterGainDb,
     }));
   }
 
   function resetEqOptions() {
-    setDraftSettings(previous => ({
+    setEffectSettings(previous => ({
       ...previous,
-      eqEnabled: initialSettings.eqEnabled,
-      lowGainDb: initialSettings.lowGainDb,
-      midGainDb: initialSettings.midGainDb,
-      highGainDb: initialSettings.highGainDb,
-      outputGainDb: initialSettings.outputGainDb,
-      lowFrequency: initialSettings.lowFrequency,
-      midFrequency: initialSettings.midFrequency,
-      highFrequency: initialSettings.highFrequency,
-      midQ: initialSettings.midQ,
+      eqEnabled: initialEffectSettings.eqEnabled,
+      lowGainDb: initialEffectSettings.lowGainDb,
+      midGainDb: initialEffectSettings.midGainDb,
+      highGainDb: initialEffectSettings.highGainDb,
+      outputGainDb: initialEffectSettings.outputGainDb,
+      lowFrequency: initialEffectSettings.lowFrequency,
+      midFrequency: initialEffectSettings.midFrequency,
+      highFrequency: initialEffectSettings.highFrequency,
+      midQ: initialEffectSettings.midQ,
     }));
   }
 
   function resetEightBandEqOptions() {
-    setDraftSettings(previous => ({
+    setEffectSettings(previous => ({
       ...previous,
-      eightBandEqEnabled: initialSettings.eightBandEqEnabled,
-      eightBandEqBands: initialSettings.eightBandEqBands,
-      eightBandEqOutputGainDb: initialSettings.eightBandEqOutputGainDb,
+      eightBandEqEnabled: initialEffectSettings.eightBandEqEnabled,
+      eightBandEqBands: initialEffectSettings.eightBandEqBands,
+      eightBandEqOutputGainDb: initialEffectSettings.eightBandEqOutputGainDb,
     }));
   }
 
   function updateEightBandEqBand(index: number, changes: Partial<EqBandSettings>) {
-    setDraftSettings(previous => ({
+    setEffectSettings(previous => ({
       ...previous,
       eightBandEqBands: previous.eightBandEqBands.map((band, bandIndex) =>
         bandIndex === index ? { ...band, ...changes } : band,
@@ -307,7 +302,7 @@ export default function App() {
   }
 
   function applyEightBandEqPreset(preset: EightBandEqPreset) {
-    setDraftSettings(previous => ({
+    setEffectSettings(previous => ({
       ...previous,
       eightBandEqBands: preset.bands,
       eightBandEqOutputGainDb: preset.outputGainDb,
@@ -315,12 +310,8 @@ export default function App() {
   }
 
   function resetAllOptions() {
-    const defaultTrimEnd = sourceAudio?.duration ?? initialSettings.trimEnd;
-
-    setDraftSettings({
-      ...initialSettings,
-      trimEnd: defaultTrimEnd,
-    });
+    resetCoreOptions();
+    setEffectSettings(initialEffectSettings);
   }
 
   async function handleFileChange(file: File | null) {
@@ -330,17 +321,20 @@ export default function App() {
 
     try {
       const audio = await audioDataFromFile(file);
-      const nextSettings = {
-        ...initialSettings,
+      const nextRenderSettings = {
+        ...initialRenderSettings,
         trimEnd: audio.duration,
       };
 
       setSourceAudio(audio);
-      setDraftSettings(nextSettings);
-      setAppliedSettings(nextSettings);
+      setRenderSettings(nextRenderSettings);
+      setAppliedRenderSettings(nextRenderSettings);
+      setEffectSettings(initialEffectSettings);
       setRenderedAudio(audio);
 
       stopPlayback(false);
+      // Creating the audio context here loads the real-time effects before the first playback.
+      getAudioContext();
       setStatus(`Loaded ${file.name}. Live preview is ready.`);
     } catch (error) {
       console.error(error);
@@ -370,8 +364,29 @@ export default function App() {
   }
 
   function getAudioContext(): AudioContext {
-    audioContextRef.current ??= new AudioContext();
+    if (!audioContextRef.current) {
+      audioContextRef.current = new AudioContext();
+      void loadEffectChain(audioContextRef.current);
+    }
+
     return audioContextRef.current;
+  }
+
+  async function loadEffectChain(context: AudioContext) {
+    try {
+      const effectChainNode = await createEffectChainNode(context);
+
+      effectChainNode.onprocessorerror = () => {
+        setStatus("The real-time effects stopped after a processing error. Reload the page to restart them.");
+      };
+      effectChainNodeRef.current = effectChainNode;
+      setIsEffectChainReady(true);
+    } catch (error) {
+      console.error(error);
+      setStatus(
+        `Could not load the real-time effects: ${error instanceof Error ? error.message : "unknown error"}`,
+      );
+    }
   }
 
   function startPlayback(
@@ -382,9 +397,16 @@ export default function App() {
   ) {
     if (audio.length === 0 || audio.duration <= 0) return;
 
+    const context = getAudioContext();
+    const output = target === "rendered" ? effectChainNodeRef.current : context.destination;
+
+    if (!output) {
+      setStatus("The real-time effects are not loaded yet.");
+      return;
+    }
+
     stopPlayback(false);
 
-    const context = getAudioContext();
     if (context.state === "suspended") {
       void context.resume();
     }
@@ -395,7 +417,7 @@ export default function App() {
     const safeOffset = Math.min(Math.max(0, offsetSeconds), maxOffset);
 
     source.buffer = buffer;
-    source.connect(context.destination);
+    source.connect(output);
     source.onended = () => {
       if (activeSourceRef.current !== source) return;
 
@@ -453,7 +475,7 @@ export default function App() {
 
           <button
             className="rounded-xl bg-cyan-400 px-4 py-2 text-sm font-semibold text-slate-950 transition hover:bg-cyan-300 disabled:opacity-40"
-            disabled={!renderedAudio}
+            disabled={!renderedAudio || !isEffectChainReady}
             onClick={() => play(renderedAudio, "rendered")}
           >
             Play rendered (live)
@@ -550,62 +572,62 @@ export default function App() {
                 min={0}
                 max={sourceAudio.duration}
                 step={0.01}
-                value={draftSettings.trimStart}
+                value={renderSettings.trimStart}
                 valueFormatter={value => `${value.toFixed(2)}s`}
-                onChange={value => updateSetting("trimStart", value)}
+                onChange={value => updateRenderSetting("trimStart", value)}
               />
               <SliderControl
                 label="Trim end"
                 min={0}
                 max={sourceAudio.duration}
                 step={0.01}
-                value={draftSettings.trimEnd}
+                value={renderSettings.trimEnd}
                 valueFormatter={value => `${value.toFixed(2)}s`}
-                onChange={value => updateSetting("trimEnd", value)}
+                onChange={value => updateRenderSetting("trimEnd", value)}
               />
               <SliderControl
                 label="Gain"
                 min={-24}
                 max={24}
                 step={1}
-                value={draftSettings.gainDb}
+                value={renderSettings.gainDb}
                 valueFormatter={value => `${value.toFixed(0)} dB`}
-                onChange={value => updateSetting("gainDb", value)}
+                onChange={value => updateRenderSetting("gainDb", value)}
               />
               <SliderControl
                 label="Normalize peak"
                 min={-12}
                 max={0}
                 step={1}
-                value={draftSettings.normalizePeakDb}
+                value={renderSettings.normalizePeakDb}
                 valueFormatter={value => `${value.toFixed(0)} dBFS`}
-                onChange={value => updateSetting("normalizePeakDb", value)}
+                onChange={value => updateRenderSetting("normalizePeakDb", value)}
               />
               <SliderControl
                 label="Fade in"
                 min={0}
                 max={5}
                 step={0.1}
-                value={draftSettings.fadeIn}
+                value={renderSettings.fadeIn}
                 valueFormatter={value => `${value.toFixed(2)}s`}
-                onChange={value => updateSetting("fadeIn", value)}
+                onChange={value => updateRenderSetting("fadeIn", value)}
               />
               <SliderControl
                 label="Fade out"
                 min={0}
                 max={5}
                 step={0.1}
-                value={draftSettings.fadeOut}
+                value={renderSettings.fadeOut}
                 valueFormatter={value => `${value.toFixed(2)}s`}
-                onChange={value => updateSetting("fadeOut", value)}
+                onChange={value => updateRenderSetting("fadeOut", value)}
               />
             </div>
 
             <label className="inline-flex items-center gap-3 rounded-xl border border-white/15 bg-slate-950/60 px-4 py-3 text-sm font-medium text-slate-200">
               <input
                 type="checkbox"
-                checked={draftSettings.reverse}
-                onChange={event => updateSetting("reverse", event.currentTarget.checked)}
+                checked={renderSettings.reverse}
+                onChange={event => updateRenderSetting("reverse", event.currentTarget.checked)}
               />
               Reverse output
             </label>
@@ -622,23 +644,23 @@ export default function App() {
                 </button>
                 <button
                   className={`rounded-lg px-3 py-1.5 text-sm font-semibold transition ${
-                    draftSettings.filterEnabled
+                    effectSettings.filterEnabled
                       ? "bg-cyan-400 text-slate-950"
                       : "bg-white/10 text-slate-200 hover:bg-white/20"
                   }`}
-                  onClick={() => updateSetting("filterEnabled", !draftSettings.filterEnabled)}
+                  onClick={() => updateEffectSetting("filterEnabled", !effectSettings.filterEnabled)}
                 >
-                  {draftSettings.filterEnabled ? "On" : "Off"}
+                  {effectSettings.filterEnabled ? "On" : "Off"}
                 </button>
               </div>
 
-              <div className={`space-y-4 ${draftSettings.filterEnabled ? "" : "pointer-events-none opacity-50"}`}>
+              <div className={`space-y-4 ${effectSettings.filterEnabled ? "" : "pointer-events-none opacity-50"}`}>
                 <FilterResponseChart
-                  enabled={draftSettings.filterEnabled}
-                  type={draftSettings.filterType}
-                  frequency={draftSettings.filterFrequency}
-                  q={draftSettings.filterQ}
-                  gainDb={draftSettings.filterGainDb}
+                  enabled={effectSettings.filterEnabled}
+                  type={effectSettings.filterType}
+                  frequency={effectSettings.filterFrequency}
+                  q={effectSettings.filterQ}
+                  gainDb={effectSettings.filterGainDb}
                   sampleRate={sourceAudio.sampleRate}
                 />
 
@@ -647,11 +669,11 @@ export default function App() {
                     <button
                       key={type}
                       className={`rounded-lg px-3 py-1.5 text-xs font-semibold uppercase tracking-wide transition ${
-                        draftSettings.filterType === type
+                        effectSettings.filterType === type
                           ? "bg-indigo-400 text-slate-950"
                           : "bg-white/10 text-slate-200 hover:bg-white/20"
                       }`}
-                      onClick={() => updateSetting("filterType", type)}
+                      onClick={() => updateEffectSetting("filterType", type)}
                     >
                       {type}
                     </button>
@@ -664,30 +686,30 @@ export default function App() {
                     min={40}
                     max={18000}
                     step={10}
-                    value={draftSettings.filterFrequency}
+                    value={effectSettings.filterFrequency}
                     valueFormatter={value => `${value.toFixed(0)} Hz`}
                     editableValue
-                    onChange={value => updateSetting("filterFrequency", value)}
+                    onChange={value => updateEffectSetting("filterFrequency", value)}
                   />
                   <SliderControl
                     label="Q"
                     min={0.1}
                     max={10}
                     step={0.01}
-                    value={draftSettings.filterQ}
+                    value={effectSettings.filterQ}
                     valueFormatter={value => value.toFixed(2)}
                     editableValue
-                    onChange={value => updateSetting("filterQ", value)}
+                    onChange={value => updateEffectSetting("filterQ", value)}
                   />
                   <SliderControl
                     label="Gain"
                     min={-24}
                     max={24}
                     step={0.1}
-                    value={draftSettings.filterGainDb}
+                    value={effectSettings.filterGainDb}
                     valueFormatter={value => `${value.toFixed(1)} dB`}
                     editableValue
-                    onChange={value => updateSetting("filterGainDb", value)}
+                    onChange={value => updateEffectSetting("filterGainDb", value)}
                   />
                 </div>
               </div>
@@ -705,108 +727,108 @@ export default function App() {
                 </button>
                 <button
                   className={`rounded-lg px-3 py-1.5 text-sm font-semibold transition ${
-                    draftSettings.eqEnabled
+                    effectSettings.eqEnabled
                       ? "bg-emerald-400 text-slate-950"
                       : "bg-white/10 text-slate-200 hover:bg-white/20"
                   }`}
-                  onClick={() => updateSetting("eqEnabled", !draftSettings.eqEnabled)}
+                  onClick={() => updateEffectSetting("eqEnabled", !effectSettings.eqEnabled)}
                 >
-                  {draftSettings.eqEnabled ? "On" : "Off"}
+                  {effectSettings.eqEnabled ? "On" : "Off"}
                 </button>
               </div>
 
-              <div className={`grid gap-4 md:grid-cols-2 ${draftSettings.eqEnabled ? "" : "pointer-events-none opacity-50"}`}>
+              <div className={`grid gap-4 md:grid-cols-2 ${effectSettings.eqEnabled ? "" : "pointer-events-none opacity-50"}`}>
                 <SliderControl
                   label="Low gain"
                   min={-18}
                   max={18}
                   step={0.1}
-                  value={draftSettings.lowGainDb}
+                  value={effectSettings.lowGainDb}
                   valueFormatter={value => `${value.toFixed(1)} dB`}
                   editableValue
-                  onChange={value => updateSetting("lowGainDb", value)}
+                  onChange={value => updateEffectSetting("lowGainDb", value)}
                 />
                 <SliderControl
                   label="Mid gain"
                   min={-18}
                   max={18}
                   step={0.1}
-                  value={draftSettings.midGainDb}
+                  value={effectSettings.midGainDb}
                   valueFormatter={value => `${value.toFixed(1)} dB`}
                   editableValue
-                  onChange={value => updateSetting("midGainDb", value)}
+                  onChange={value => updateEffectSetting("midGainDb", value)}
                 />
                 <SliderControl
                   label="High gain"
                   min={-18}
                   max={18}
                   step={0.1}
-                  value={draftSettings.highGainDb}
+                  value={effectSettings.highGainDb}
                   valueFormatter={value => `${value.toFixed(1)} dB`}
                   editableValue
-                  onChange={value => updateSetting("highGainDb", value)}
+                  onChange={value => updateEffectSetting("highGainDb", value)}
                 />
                 <SliderControl
                   label="Output gain"
                   min={-18}
                   max={18}
                   step={0.1}
-                  value={draftSettings.outputGainDb}
+                  value={effectSettings.outputGainDb}
                   valueFormatter={value => `${value.toFixed(1)} dB`}
                   editableValue
-                  onChange={value => updateSetting("outputGainDb", value)}
+                  onChange={value => updateEffectSetting("outputGainDb", value)}
                 />
                 <SliderControl
                   label="Low frequency"
                   min={40}
                   max={600}
                   step={1}
-                  value={draftSettings.lowFrequency}
+                  value={effectSettings.lowFrequency}
                   valueFormatter={value => `${value.toFixed(0)} Hz`}
                   editableValue
-                  onChange={value => updateSetting("lowFrequency", value)}
+                  onChange={value => updateEffectSetting("lowFrequency", value)}
                 />
                 <SliderControl
                   label="Mid frequency"
                   min={200}
                   max={6000}
                   step={1}
-                  value={draftSettings.midFrequency}
+                  value={effectSettings.midFrequency}
                   valueFormatter={value => `${value.toFixed(0)} Hz`}
                   editableValue
-                  onChange={value => updateSetting("midFrequency", value)}
+                  onChange={value => updateEffectSetting("midFrequency", value)}
                 />
                 <SliderControl
                   label="High frequency"
                   min={1200}
                   max={18000}
                   step={1}
-                  value={draftSettings.highFrequency}
+                  value={effectSettings.highFrequency}
                   valueFormatter={value => `${value.toFixed(0)} Hz`}
                   editableValue
-                  onChange={value => updateSetting("highFrequency", value)}
+                  onChange={value => updateEffectSetting("highFrequency", value)}
                 />
                 <SliderControl
                   label="Mid Q"
                   min={0.2}
                   max={6}
                   step={0.01}
-                  value={draftSettings.midQ}
+                  value={effectSettings.midQ}
                   valueFormatter={value => value.toFixed(2)}
                   editableValue
-                  onChange={value => updateSetting("midQ", value)}
+                  onChange={value => updateEffectSetting("midQ", value)}
                 />
               </div>
             </div>
 
             <EightBandEqPanel
-              enabled={draftSettings.eightBandEqEnabled}
-              bands={draftSettings.eightBandEqBands}
-              outputGainDb={draftSettings.eightBandEqOutputGainDb}
+              enabled={effectSettings.eightBandEqEnabled}
+              bands={effectSettings.eightBandEqBands}
+              outputGainDb={effectSettings.eightBandEqOutputGainDb}
               sampleRate={sourceAudio.sampleRate}
-              onEnabledChange={enabled => updateSetting("eightBandEqEnabled", enabled)}
+              onEnabledChange={enabled => updateEffectSetting("eightBandEqEnabled", enabled)}
               onBandChange={updateEightBandEqBand}
-              onOutputGainDbChange={value => updateSetting("eightBandEqOutputGainDb", value)}
+              onOutputGainDbChange={value => updateEffectSetting("eightBandEqOutputGainDb", value)}
               onPresetApply={applyEightBandEqPreset}
               onReset={resetEightBandEqOptions}
             />
@@ -817,12 +839,12 @@ export default function App() {
       <div className="pointer-events-none fixed right-4 top-4 z-50 md:right-6 md:top-6">
         <div
           className={`rounded-full border px-3 py-1 text-xs font-medium shadow-lg backdrop-blur transition-colors ${
-            hasPendingSettings
+            hasPendingRenderSettings
               ? "border-amber-300/40 bg-amber-400/15 text-amber-100"
               : "border-white/15 bg-slate-900/60 text-slate-300"
           }`}
         >
-          {hasPendingSettings ? "Applying changes..." : "Live preview ready"}
+          {hasPendingRenderSettings ? "Applying changes..." : "Live preview ready"}
         </div>
       </div>
     </main>

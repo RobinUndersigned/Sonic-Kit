@@ -16,8 +16,9 @@ The repository is a pnpm monorepo:
 - Biquad filter: `lowpass`, `highpass`, `peaking`, `lowshelf`, `highshelf`, `notch`
 - Three-band EQ for quick tone shaping
 - Eight-band parametric EQ with a free type, frequency, gain and Q per band, plus band configuration presets
+- Streaming filter chain for real-time processing with click-free parameter changes
 - Browser adapters for `File` <-> `AudioData` <-> `AudioBuffer`
-- Playground with live preview, worker-based rendering and interactive frequency response charts
+- Playground with real-time filter and EQ changes during playback, worker-based rendering and interactive frequency response charts
 
 ## Requirements
 
@@ -74,9 +75,10 @@ Upload the contents of `apps/playground/dist`. Check the build locally with `pnp
 
 - **Platform-independent core:** All processing works on plain `AudioData` objects with sample rate, channel count, length, duration and one `Float32Array` per channel. Browser APIs are only used in the adapters, so the DSP code runs and is tested in Node without a browser.
 - **Immutable, non-destructive pipeline:** Every `AudioProject` operation returns a new project that records the operation. `render()` applies the recorded operations to the untouched source audio, so changing a parameter never processes already processed audio again.
-- **Shared DSP math for audio and charts:** `createBiquadCoefficients`, `getBiquadMagnitudeDb` and `getEightBandEqResponseDb` are used for rendering and for the response charts, so the charts show exactly what you hear.
+- **Shared DSP math for audio and charts:** `createBiquadCoefficients`, `getBiquadMagnitudeDb` and `getEightBandEqResponseDb` are used for rendering, for the real-time effects and for the response charts, so the charts show exactly what you hear.
 - **Analog-matched biquads:** The biquad coefficients are fitted to the analog filter shapes (Vicanek, "Matched Second Order Digital Filters") instead of using the bilinear transform, which compresses the response towards Nyquist. Slopes and bandwidths therefore stay the same when a filter moves to high frequencies. See [Filter Design](packages/audio-core/README.md#filter-design).
-- **Rendering in a Web Worker:** The playground renders in `apps/playground/src/workers/render.worker.ts` to keep the UI responsive during live preview. The processing order is trim → gain → fade in/out → normalize → reverse → filter → three-band EQ → eight-band EQ.
+- **Real-time effects in an AudioWorklet:** The filter, the three-band EQ and the eight-band EQ run during playback in `apps/playground/src/worklets/filter-chain.worklet.ts`, using the core `StreamingFilterChain`. The main thread calculates the coefficients and sends them to the worklet on every control change, so changes are audible while a control is dragged. New coefficients are reached within 20 ms to avoid clicks. AudioWorklets require a secure context, so the playground must be opened via `localhost` or HTTPS.
+- **Offline rendering in a Web Worker:** Trim, gain, fades, normalize and reverse change the whole buffer. The playground renders them in `apps/playground/src/workers/render.worker.ts` to keep the UI responsive, and swaps the playing buffer at the current position. The overall processing order is trim → gain → fade in/out → normalize → reverse in the worker, then filter → three-band EQ → eight-band EQ in the worklet.
 - **Core consumed through its build output:** The playground uses the core like any external consumer, through the package exports in `dist`. This keeps the public API and its type declarations tested in practice, but requires building the core first.
 
 ## Tech Stack

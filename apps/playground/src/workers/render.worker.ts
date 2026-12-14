@@ -2,9 +2,9 @@
 
 import { AudioProject, type AudioData } from "@sonic-kit/audio-core";
 import type {
+  RenderSettings,
   RenderWorkerRequest,
   RenderWorkerResponse,
-  WorkerOperationSettings,
 } from "./render-worker-types";
 
 const workerScope: DedicatedWorkerGlobalScope = self as DedicatedWorkerGlobalScope;
@@ -23,7 +23,7 @@ workerScope.onmessage = (event: MessageEvent<RenderWorkerRequest>) => {
   }
 };
 
-function buildRenderedAudio(audio: AudioData, settings: WorkerOperationSettings): AudioData {
+function buildRenderedAudio(audio: AudioData, settings: RenderSettings): AudioData {
   const trimEnd = settings.trimEnd === 0 ? audio.duration : settings.trimEnd;
   let project = AudioProject.fromAudioData(audio);
 
@@ -50,36 +50,6 @@ function buildRenderedAudio(audio: AudioData, settings: WorkerOperationSettings)
 
   if (settings.reverse) {
     project = project.reverse();
-  }
-
-  if (settings.filterEnabled) {
-    project = project.filter({
-      type: settings.filterType,
-      frequency: settings.filterFrequency,
-      sampleRate: audio.sampleRate,
-      q: settings.filterQ,
-      gainDb: settings.filterGainDb,
-    });
-  }
-
-  if (settings.eqEnabled) {
-    project = project.threeBandEq({
-      lowGainDb: settings.lowGainDb,
-      midGainDb: settings.midGainDb,
-      highGainDb: settings.highGainDb,
-      outputGainDb: settings.outputGainDb,
-      lowFrequency: settings.lowFrequency,
-      midFrequency: settings.midFrequency,
-      highFrequency: settings.highFrequency,
-      midQ: settings.midQ,
-    });
-  }
-
-  if (settings.eightBandEqEnabled) {
-    project = project.eightBandEq({
-      bands: settings.eightBandEqBands,
-      outputGainDb: settings.eightBandEqOutputGainDb,
-    });
   }
 
   return project.render().audio;

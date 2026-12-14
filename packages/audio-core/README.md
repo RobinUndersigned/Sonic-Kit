@@ -9,6 +9,7 @@ Lightweight TypeScript audio toolkit for non-destructive buffer operations, filt
 - Biquad Filter: `lowpass`, `highpass`, `peaking`, `lowshelf`, `highshelf`, `notch`, with analog-matched coefficients (see [Filter Design](#filter-design))
 - Three-band EQ for quick tone shaping
 - Eight-band parametric EQ with a free type, frequency, gain and Q per band, plus band configuration presets
+- Streaming filter chain for real-time processing, for example in an `AudioWorkletProcessor`, with click-free parameter changes (see [Real-Time Processing](#real-time-processing))
 - Browser adapters for `File` <-> `AudioData` <-> `AudioBuffer`
 - Shared DSP math APIs for rendering and visualization
 
@@ -100,15 +101,53 @@ const withPreset = preset
 
 `getEightBandEqResponseDb(options, frequency, sampleRate)` returns the combined response in dB, including the output gain. It uses the same coefficients as the rendering, so charts match the processed audio.
 
+## Real-Time Processing
+
+The buffer operations process a complete buffer at once. To change filters while audio is playing, `StreamingFilterChain` processes audio block by block, for example in an `AudioWorkletProcessor`, and keeps the filter state of every channel between the blocks:
+
+```ts
+import {
+  createBiquadCoefficients,
+  createThreeBandEqCoefficients,
+  IDENTITY_BIQUAD,
+  StreamingFilterChain,
+  THREE_BAND_EQ_BAND_COUNT,
+} from "@sonic-kit/audio-core";
+
+const chain = new StreamingFilterChain({
+  stageCount: 1 + THREE_BAND_EQ_BAND_COUNT,
+  transitionLength: Math.round(sampleRate * 0.02),
+});
+
+chain.setChain(
+  [
+    highpassEnabled ? createBiquadCoefficients({ type: "highpass", frequency: 80, sampleRate }) : IDENTITY_BIQUAD,
+    ...createThreeBandEqCoefficients({ lowGainDb: 3, midGainDb: 0, highGainDb: -2 }, sampleRate),
+  ],
+  -1,
+);
+
+// For every block, for example in AudioWorkletProcessor.process(inputs, outputs):
+chain.process(inputs[0], outputs[0]);
+```
+
+- `setChain` moves linearly from the current coefficients and output gain to the new ones within `transitionLength` samples (20 ms in the example), so changes during playback do not click. With `0`, changes apply immediately.
+- The number of stages is fixed, and the chain starts transparent. Use `IDENTITY_BIQUAD` for stages that are switched off, so the other stages keep their filter state. Gain filters at 0 dB are transparent as well.
+- `createThreeBandEqCoefficients` returns the three stages of `threeBandEq` without its output gain; pass the output gain to `setChain`.
+- With the same coefficients, the output equals the offline operations such as `threeBandEq` and `eightBandEq`.
+- Chains with the wrong number of stages or with non-finite values throw a `RangeError` and keep the previous chain.
+
 ## Exported API (Excerpt)
 
 - `AudioProject`
 - `createAudioData`, `cloneEmptyAudioData`
 - `audioDataFromFile`, `audioDataFromAudioBuffer`, `audioBufferFromAudioData`
-- `createBiquadCoefficients`, `clampFrequency`, `BiquadCoefficients`
+- `createBiquadCoefficients`, `clampFrequency`, `BiquadCoefficients`, `IDENTITY_BIQUAD`
 - `getBiquadMagnitudeDb`, `filterTypeUsesGain`, `filterTypeUsesQ`
+- `createThreeBandEqCoefficients`, `THREE_BAND_EQ_BAND_COUNT`, `ThreeBandEqOptions`
 - `getEightBandEqResponseDb`, `EIGHT_BAND_EQ_BAND_COUNT`, `EIGHT_BAND_EQ_PRESETS`, `DEFAULT_EIGHT_BAND_EQ_BANDS`
 - `EightBandEqBand`, `EightBandEqOptions`, `EightBandEqPreset`
+- `StreamingFilterChain`, `StreamingFilterChainOptions`
 
 ## Scripts
 
