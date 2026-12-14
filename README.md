@@ -1,8 +1,9 @@
 # sonic-kit
 
-TypeScript toolkit for non-destructive audio editing and filtering, with an interactive browser playground to try every operation.
+TypeScript toolkit for non-destructive audio editing and filtering, with an interactive browser playground to try every operation and a browser-based multitrack DAW.
 
-[![Live Demo](https://img.shields.io/badge/Live-Demo-blue)](https://robinundersigned.github.io/Sonic-Kit/)
+[![Live Playground](https://img.shields.io/badge/Live-Playground-blue)](https://robinundersigned.github.io/Sonic-Kit/playground/)
+[![Live DAW](https://img.shields.io/badge/Live-DAW-blue)](https://robinundersigned.github.io/Sonic-Kit/daw/)
 
 The repository is a pnpm monorepo:
 
@@ -10,6 +11,7 @@ The repository is a pnpm monorepo:
 |------|---------|---------|
 | [`packages/audio-core`](packages/audio-core/README.md) | `@sonic-kit/audio-core` | DSP library with editing operations, biquad filters, EQs and browser adapters |
 | [`apps/playground`](apps/playground/README.md) | `playground` | React demo app to load audio, tweak parameters, render and compare results |
+| [`apps/daw`](apps/daw/README.md) | `daw` | Browser-based multitrack DAW with audio import, waveform timeline and synchronized playback |
 
 ## Features
 
@@ -19,8 +21,10 @@ The repository is a pnpm monorepo:
 - Three-band EQ for quick tone shaping
 - Eight-band parametric EQ with a free type, frequency, gain and Q per band, plus band configuration presets
 - Streaming filter chain for real-time processing with click-free parameter changes
+- Multi-level waveform peaks for fast waveform displays at every zoom level
 - Browser adapters for `File` <-> `AudioData` <-> `AudioBuffer`
 - Playground with real-time filter and EQ changes during playback, worker-based rendering and interactive frequency response charts
+- DAW with multiple tracks, waveforms, a zoomable timeline and synchronized playback
 
 ## Requirements
 
@@ -37,9 +41,9 @@ pnpm --filter @sonic-kit/audio-core build
 pnpm playground
 ```
 
-Then open the Vite URL shown in your terminal.
+Start the DAW with `pnpm daw` instead. Then open the Vite URL shown in your terminal. The apps are served under their GitHub Pages paths, `/Sonic-Kit/playground/` and `/Sonic-Kit/daw/`.
 
-The playground imports `@sonic-kit/audio-core` from its build output in `packages/audio-core/dist`, which is not committed. Build the core before the first start and after every change to it. While working on the core, keep the build running in watch mode in a second terminal:
+The apps import `@sonic-kit/audio-core` from its build output in `packages/audio-core/dist`, which is not committed. Build the core before the first start and after every change to it. While working on the core, keep the build running in watch mode in a second terminal:
 
 ```zsh
 pnpm --filter @sonic-kit/audio-core run build --watch
@@ -58,18 +62,24 @@ Run all commands from the project root.
 | `pnpm --filter playground lint` | Lint the playground |
 | `pnpm --filter playground build` | Type-check and build the playground to `apps/playground/dist` |
 | `pnpm --filter playground preview` | Serve the playground build locally |
+| `pnpm daw` | Start the DAW dev server |
+| `pnpm --filter daw run test --run` | Run the DAW tests once |
+| `pnpm --filter daw lint` | Lint the DAW |
+| `pnpm --filter daw build` | Type-check and build the DAW to `apps/daw/dist` |
+| `pnpm --filter daw preview` | Serve the DAW build locally |
 
 ## Deployment
 
-There is no deployment pipeline yet. The playground is a static single-page app without a backend, so it can be served by any static host:
+The workflow `.github/workflows/deploy.yml` publishes both apps to GitHub Pages on every push to `main`, or when it is started manually:
 
-```zsh
-pnpm install --frozen-lockfile
-pnpm --filter @sonic-kit/audio-core build
-pnpm --filter playground build
-```
+| App | URL |
+|-----|-----|
+| Playground | https://robinundersigned.github.io/Sonic-Kit/playground/ |
+| DAW | https://robinundersigned.github.io/Sonic-Kit/daw/ |
 
-Upload the contents of `apps/playground/dist`. Check the build locally with `pnpm --filter playground preview` first. Assets are referenced from the domain root; if the app is served from a subpath, set [`base`](https://vite.dev/config/shared-options.html#base) in `apps/playground/vite.config.ts`.
+The workflow builds the core and both apps, copies `apps/playground/dist` and `apps/daw/dist` to `deploy/playground` and `deploy/daw`, and uploads `deploy` as the Pages artifact. `https://robinundersigned.github.io/Sonic-Kit/` itself has no page.
+
+Both apps are static single-page apps without a backend, and their assets are referenced from the Pages paths. When the paths change, update [`base`](https://vite.dev/config/shared-options.html#base) in `apps/playground/vite.config.ts` and `apps/daw/vite.config.ts` together with the workflow. Check a build locally with `pnpm --filter playground preview` or `pnpm --filter daw preview` first.
 
 `@sonic-kit/audio-core` is not published to a registry. It is consumed as a workspace dependency (`workspace:*`) and ships ES modules with type declarations from `dist`.
 
@@ -81,10 +91,13 @@ Upload the contents of `apps/playground/dist`. Check the build locally with `pnp
 - **Analog-matched biquads:** The biquad coefficients are fitted to the analog filter shapes (Vicanek, "Matched Second Order Digital Filters") instead of using the bilinear transform, which compresses the response towards Nyquist. Slopes and bandwidths therefore stay the same when a filter moves to high frequencies. See [Filter Design](packages/audio-core/README.md#filter-design).
 - **Real-time effects in an AudioWorklet:** The filter, the three-band EQ and the eight-band EQ run during playback in `apps/playground/src/worklets/filter-chain.worklet.ts`, using the core `StreamingFilterChain`. The main thread calculates the coefficients and sends them to the worklet on every control change, so changes are audible while a control is dragged. New coefficients are reached within 20 ms to avoid clicks. AudioWorklets require a secure context, so the playground must be opened via `localhost` or HTTPS.
 - **Offline rendering in a Web Worker:** Trim, gain, fades, normalize and reverse change the whole buffer. The playground renders them in `apps/playground/src/workers/render.worker.ts` to keep the UI responsive, and swaps the playing buffer at the current position. The overall processing order is trim → gain → fade in/out → normalize → reverse in the worker, then filter → three-band EQ → eight-band EQ in the worklet.
-- **Core consumed through its build output:** The playground uses the core like any external consumer, through the package exports in `dist`. This keeps the public API and its type declarations tested in practice, but requires building the core first.
+- **DAW state outside React:** The DAW keeps the arrangement as a serializable project in a Zustand store. Decoding, playback and waveform analysis run in plain classes that subscribe to the store, so React only renders and re-renders never interrupt playback. See [DAW Architecture](apps/daw/README.md#architecture).
+- **Waveforms from multi-level peaks:** The DAW computes the waveform peaks of every file once in a Web Worker with `computeWaveformPeaks`. The timeline only draws the visible canvas tiles and reads each pixel column from the coarsest peak level that is fine enough, so long files stay fast at every zoom level.
+- **Core consumed through its build output:** The apps use the core like any external consumer, through the package exports in `dist`. This keeps the public API and its type declarations tested in practice, but requires building the core first.
 
 ## Tech Stack
 
 - TypeScript and Vitest
 - React 19, Vite and Tailwind CSS
+- Zustand in the DAW
 - pnpm workspaces

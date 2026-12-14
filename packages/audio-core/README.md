@@ -10,6 +10,7 @@ Lightweight TypeScript audio toolkit for non-destructive buffer operations, filt
 - Three-band EQ for quick tone shaping
 - Eight-band parametric EQ with a free type, frequency, gain and Q per band, plus band configuration presets
 - Streaming filter chain for real-time processing, for example in an `AudioWorkletProcessor`, with click-free parameter changes (see [Real-Time Processing](#real-time-processing))
+- Multi-level waveform peaks for waveform displays at every zoom level (see [Waveform Peaks](#waveform-peaks))
 - Browser adapters for `File` <-> `AudioData` <-> `AudioBuffer`
 - Shared DSP math APIs for rendering and visualization
 
@@ -137,6 +138,33 @@ chain.process(inputs[0], outputs[0]);
 - With the same coefficients, the output equals the offline operations such as `threeBandEq` and `eightBandEq`.
 - Chains with the wrong number of stages or with non-finite values throw a `RangeError` and keep the previous chain.
 
+## Waveform Peaks
+
+Drawing a waveform from the samples gets slow for long files: a zoomed-out view of a few minutes of audio has millions of samples per screen. `computeWaveformPeaks` summarizes the audio once. Every peak holds the lowest and the highest sample of a range of frames across all channels. The most detailed level summarizes `framesPerPeak` frames per peak (32 by default), every further level twice as many, down to a single peak.
+
+`readWaveformColumns` then reads the lowest and the highest sample for consecutive columns, for example the pixel columns of a waveform display. It uses the coarsest level whose peaks are not wider than a column, so every zoom level costs about the same:
+
+```ts
+import { computeWaveformPeaks, readWaveformColumns } from "@sonic-kit/audio-core";
+
+const peaks = computeWaveformPeaks(audio, { framesPerPeak: 16 });
+
+// 800 columns from second 2 on, at 100 pixels per second.
+const framesPerColumn = peaks.sampleRate / 100;
+const { min, max } = readWaveformColumns(peaks, 2 * peaks.sampleRate, framesPerColumn, 800);
+
+for (let column = 0; column < min.length; column++) {
+  if (Number.isNaN(min[column])) continue;
+
+  // Draw a vertical line from max[column] to min[column].
+}
+```
+
+- The start frame and the frames per column may be fractional, so columns can follow every zoom level and scroll position. The column borders are rounded outward to whole peaks of the selected level.
+- Columns outside the audio are `NaN`, also for a negative start frame.
+- Every level has its own `Float32Array`s, so a Web Worker can compute the peaks and transfer them to the main thread without copying.
+- Frames per peak that are not a positive integer, a non-finite start frame, frames per column that are not a positive finite number and column counts that are not a non-negative integer throw a `RangeError`.
+
 ## Exported API (Excerpt)
 
 - `AudioProject`
@@ -148,6 +176,7 @@ chain.process(inputs[0], outputs[0]);
 - `getEightBandEqResponseDb`, `EIGHT_BAND_EQ_BAND_COUNT`, `EIGHT_BAND_EQ_PRESETS`, `DEFAULT_EIGHT_BAND_EQ_BANDS`
 - `EightBandEqBand`, `EightBandEqOptions`, `EightBandEqPreset`
 - `StreamingFilterChain`, `StreamingFilterChainOptions`
+- `computeWaveformPeaks`, `readWaveformColumns`, `WaveformPeaks`, `WaveformPeakLevel`, `WaveformPeaksOptions`, `WaveformColumns`
 
 ## Scripts
 
