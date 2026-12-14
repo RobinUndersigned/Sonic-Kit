@@ -1,0 +1,16 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "strict": true,
+    "declaration": true,
+    "outDir": "dist",
+    "rootDir": "src",
+    "lib": ["ES2022", "DOM"]
+  },
+  "include": [
+    "src",
+    "../../node_modules/.pnpm/vitest@4.1.6_vite@8.0.13/node_modules/vitest/globals.d.ts"
+  ]
+}

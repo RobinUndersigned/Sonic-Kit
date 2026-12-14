@@ -1,0 +1,32 @@
+# Dependencies
+node_modules/
+
+# Build output, including packages/audio-core/dist (build it locally, see README.md)
+dist/
+dist-ssr/
+*.tsbuildinfo
+
+# Test coverage
+coverage/
+
+# Logs
+logs/
+*.log
+npm-debug.log*
+pnpm-debug.log*
+
+# Local environment files, which may contain secrets
+.env
+.env.*
+!.env.example
+*.local
+
+# Editors and IDEs
+.idea/
+.vscode/*
+!.vscode/extensions.json
+*.sw?
+
+# Operating system files
+.DS_Store
+Thumbs.db
