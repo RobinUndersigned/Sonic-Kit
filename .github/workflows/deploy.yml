@@ -41,6 +41,9 @@ jobs:
       - name: Build audio core
         run: pnpm --filter @sonic-kit/audio-core build
 
+      - name: Build audio ui
+        run: pnpm --filter @sonic-kit/audio-ui build
+
       - name: Build playground
         run: pnpm --filter playground build
 

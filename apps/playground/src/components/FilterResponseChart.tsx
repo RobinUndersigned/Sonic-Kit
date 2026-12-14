@@ -4,15 +4,15 @@ import {
   filterTypeUsesGain,
   getBiquadMagnitudeDb,
 } from "@sonic-kit/audio-core";
-import { ResponseChartGrid } from "./ResponseChartGrid.tsx";
 import {
+  clampNumber,
   createResponseChartFrame,
   dbToY,
   frequencyToX,
   getChartFrequency,
+  ResponseChartGrid,
   RESPONSE_CHART_MIN_FREQUENCY,
-} from "./response-chart";
-import { clampNumber } from "../utils/scale-math";
+} from "@sonic-kit/audio-ui";
 
 type FilterUiType = "lowpass" | "highpass" | "peaking" | "lowshelf" | "highshelf";
 

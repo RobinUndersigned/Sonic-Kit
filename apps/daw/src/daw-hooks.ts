@@ -1,7 +1,7 @@
 import type { WaveformPeaks } from "@sonic-kit/audio-core";
 import { createContext, useContext, useLayoutEffect, useSyncExternalStore } from "react";
 import { useStore } from "zustand";
-import type { TransportState } from "./audio/audio-engine";
+import type { EffectsStatus, TransportState } from "./audio/audio-engine";
 import type { Daw } from "./daw";
 import type { AssetId, Project } from "./project/project-types";
 
@@ -25,6 +25,12 @@ export function useTransportState(): TransportState {
   const { engine } = useDaw();
 
   return useSyncExternalStore(engine.subscribe, engine.getTransportState);
+}
+
+export function useEffectsStatus(): EffectsStatus {
+  const { engine } = useDaw();
+
+  return useSyncExternalStore(engine.subscribe, engine.getEffectsStatus);
 }
 
 /** @returns Peaks of the asset, or `null` while they are computed. */

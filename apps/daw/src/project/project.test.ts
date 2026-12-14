@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { addAudioTracks, EMPTY_PROJECT, getProjectDuration, removeTrack } from "./project";
+import { addAudioTracks, EMPTY_PROJECT, getProjectDuration, removeTrack, resolveTrackSelection } from "./project";
 import type { AudioAsset, Project } from "./project-types";
 
 const DRUMS_ASSET: AudioAsset = { id: "asset-drums", name: "Drums.wav", duration: 184.32 };
@@ -20,6 +20,7 @@ const ARRANGED_PROJECT: Project = {
       id: "track-drums",
       name: "Drums",
       clips: [{ id: "clip-drums", assetId: DRUMS_ASSET.id, start: 0, offset: 0, duration: 184.32 }],
+      effects: [],
     },
     {
       id: "track-mix",
@@ -28,18 +29,20 @@ const ARRANGED_PROJECT: Project = {
         { id: "clip-mix-drums", assetId: DRUMS_ASSET.id, start: 0, offset: 10, duration: 20 },
         { id: "clip-mix-vocals", assetId: VOCALS_ASSET.id, start: 30, offset: 0, duration: 176.5 },
       ],
+      effects: [],
     },
     {
       id: "track-bass",
       name: "Bass",
       clips: [{ id: "clip-bass", assetId: BASS_ASSET.id, start: 12, offset: 2, duration: 150 }],
+      effects: [],
     },
   ],
 };
 
 describe("project", () => {
   describe("addAudioTracks", () => {
-    it("adds a track with a clip over the whole asset for every asset", () => {
+    it("adds a track with a clip over the whole asset and an empty effect chain for every asset", () => {
       const project = addAudioTracks(EMPTY_PROJECT, [DRUMS_ASSET, VOCALS_ASSET], 0, createSequentialIds());
 
       expect(project).toEqual({
@@ -49,11 +52,13 @@ describe("project", () => {
             id: "id-1",
             name: "Drums",
             clips: [{ id: "id-2", assetId: DRUMS_ASSET.id, start: 0, offset: 0, duration: 184.32 }],
+            effects: [],
           },
           {
             id: "id-3",
             name: "Lead Vocals",
             clips: [{ id: "id-4", assetId: VOCALS_ASSET.id, start: 0, offset: 0, duration: 176.5 }],
+            effects: [],
           },
         ],
       });
@@ -72,6 +77,7 @@ describe("project", () => {
             id: "id-1",
             name: "Bass",
             clips: [{ id: "id-2", assetId: BASS_ASSET.id, start: 12.5, offset: 0, duration: 180 }],
+            effects: [],
           },
         ],
       });
@@ -116,9 +122,23 @@ describe("project", () => {
     });
 
     it("returns 0 for a project without clips", () => {
-      const project: Project = { assets: {}, tracks: [{ id: "track-empty", name: "Empty", clips: [] }] };
+      const project: Project = { assets: {}, tracks: [{ id: "track-empty", name: "Empty", clips: [], effects: [] }] };
 
       expect(getProjectDuration(project)).toBe(0);
+    });
+  });
+
+  describe("resolveTrackSelection", () => {
+    it.each([
+      ["track-bass", "track-bass"],
+      ["track-removed", "track-drums"],
+      [null, "track-drums"],
+    ])("resolves the selection %s to %s", (selectedTrackId, trackId) => {
+      expect(resolveTrackSelection(ARRANGED_PROJECT, selectedTrackId)).toBe(trackId);
+    });
+
+    it("returns null for a project without tracks", () => {
+      expect(resolveTrackSelection(EMPTY_PROJECT, "track-removed")).toBeNull();
     });
   });
 });

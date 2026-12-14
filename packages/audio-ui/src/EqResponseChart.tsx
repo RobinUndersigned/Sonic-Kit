@@ -2,8 +2,9 @@ import { useId, useRef, useState, type KeyboardEvent, type PointerEvent } from "
 import { filterTypeUsesGain, getEightBandEqResponseDb } from "@sonic-kit/audio-core";
 import { ResponseChartGrid } from "./ResponseChartGrid.tsx";
 import {
+  createResponseAreaPath,
   createResponseChartFrame,
-  dbToUnclampedY,
+  createResponseLinePath,
   dbToY,
   frequencyToX,
   getChartFrequency,
@@ -20,7 +21,7 @@ import {
   limitEqGainDb,
   type EqBandSettings,
 } from "./eight-band-eq-ui";
-import { clampNumber } from "../utils/scale-math";
+import { clampNumber } from "./scale-math";
 
 type EqResponseChartProps = {
   enabled: boolean;
@@ -30,6 +31,10 @@ type EqResponseChartProps = {
   selectedBandIndex: number;
   onSelectBand: (index: number) => void;
   onBandChange: (index: number, changes: Partial<EqBandSettings>) => void;
+  /** Size of the SVG view box. Keep its aspect ratio close to the rendered size, so labels and nodes stay round. */
+  width?: number;
+  height?: number;
+  className?: string;
 };
 
 type BandNode = {
@@ -40,8 +45,9 @@ type BandNode = {
   y: number;
 };
 
-const CHART_WIDTH = 720;
-const CHART_HEIGHT = 260;
+const DEFAULT_CHART_WIDTH = 720;
+const DEFAULT_CHART_HEIGHT = 260;
+const DEFAULT_CHART_CLASS_NAME = "h-56 w-full touch-none select-none";
 const CURVE_SAMPLES = 256;
 const NODE_RADIUS = 9;
 const TOTAL_CURVE_COLOR = "#c4b5fd";
@@ -63,12 +69,15 @@ export function EqResponseChart({
   selectedBandIndex,
   onSelectBand,
   onBandChange,
+  width = DEFAULT_CHART_WIDTH,
+  height = DEFAULT_CHART_HEIGHT,
+  className = DEFAULT_CHART_CLASS_NAME,
 }: EqResponseChartProps) {
   const svgRef = useRef<SVGSVGElement>(null);
   const plotClipPathId = `eq-response-plot-${useId().replace(/[^\w-]/g, "")}`;
   const [draggedBandIndex, setDraggedBandIndex] = useState<number | null>(null);
 
-  const frame = createResponseChartFrame(CHART_WIDTH, CHART_HEIGHT, sampleRate);
+  const frame = createResponseChartFrame(width, height, sampleRate);
   const frequencies = getCurveFrequencies(frame, bands);
   const zeroDbY = dbToY(frame, 0);
 
@@ -192,7 +201,7 @@ export function EqResponseChart({
       <svg
         ref={svgRef}
         viewBox={`0 0 ${frame.width} ${frame.height}`}
-        className="h-56 w-full touch-none select-none"
+        className={className}
         onPointerMove={handlePointerMove}
         onPointerUp={handlePointerEnd}
         onPointerCancel={handlePointerEnd}
@@ -220,13 +229,13 @@ export function EqResponseChart({
                 {/* Cut and notch bands attenuate towards -inf dB, so a fill would cover their whole stop band. */}
                 {isSelected && curve.usesGain && (
                   <path
-                    d={toAreaPath(frame, frequencies, curve.response, zeroDbY)}
+                    d={createResponseAreaPath(frame, frequencies, curve.response, zeroDbY)}
                     fill={curve.color}
                     fillOpacity={0.14}
                   />
                 )}
                 <path
-                  d={toLinePath(frame, frequencies, curve.response)}
+                  d={createResponseLinePath(frame, frequencies, curve.response)}
                   fill="none"
                   stroke={curve.color}
                   strokeOpacity={isSelected ? 0.95 : 0.45}
@@ -237,7 +246,7 @@ export function EqResponseChart({
           })}
 
           <path
-            d={toLinePath(frame, frequencies, totalResponse)}
+            d={createResponseLinePath(frame, frequencies, totalResponse)}
             fill="none"
             stroke={enabled ? TOTAL_CURVE_COLOR : BYPASSED_CURVE_COLOR}
             strokeWidth={2.5}
@@ -322,34 +331,6 @@ function getCurveFrequencies(frame: ResponseChartFrame, bands: readonly EqBandSe
     .map(band => band.frequency);
 
   return [...gridFrequencies, ...bandFrequencies].sort((first, second) => first - second);
-}
-
-function toLinePath(
-  frame: ResponseChartFrame,
-  frequencies: readonly number[],
-  responseDb: readonly number[],
-): string {
-  return frequencies
-    .map((frequency, index) => {
-      const x = frequencyToX(frame, frequency).toFixed(2);
-      const y = dbToUnclampedY(frame, responseDb[index]).toFixed(2);
-
-      return `${index === 0 ? "M" : "L"}${x},${y}`;
-    })
-    .join(" ");
-}
-
-function toAreaPath(
-  frame: ResponseChartFrame,
-  frequencies: readonly number[],
-  responseDb: readonly number[],
-  baselineY: number,
-): string {
-  const firstX = frequencyToX(frame, frequencies[0]).toFixed(2);
-  const lastX = frequencyToX(frame, frequencies[frequencies.length - 1]).toFixed(2);
-  const y = baselineY.toFixed(2);
-
-  return `${toLinePath(frame, frequencies, responseDb)} L${lastX},${y} L${firstX},${y} Z`;
 }
 
 function toChartPoint(svg: SVGSVGElement, clientX: number, clientY: number): DOMPoint | null {

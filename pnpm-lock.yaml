@@ -26,6 +26,9 @@ importers:
       '@sonic-kit/audio-core':
         specifier: workspace:*
         version: link:../../packages/audio-core
+      '@sonic-kit/audio-ui':
+        specifier: workspace:*
+        version: link:../../packages/audio-ui
       react:
         specifier: ^19.2.6
         version: 19.2.6
@@ -87,6 +90,9 @@ importers:
       '@sonic-kit/audio-core':
         specifier: workspace:*
         version: link:../../packages/audio-core
+      '@sonic-kit/audio-ui':
+        specifier: workspace:*
+        version: link:../../packages/audio-ui
       react:
         specifier: ^19.2.6
         version: 19.2.6
@@ -142,6 +148,43 @@ importers:
       typescript:
         specifier: ^6.0.3
         version: 6.0.3
+      vitest:
+        specifier: ^4.1.6
+        version: 4.1.6(@types/node@24.12.4)(vite@8.0.13(@types/node@24.12.4)(jiti@2.7.0))
+
+  packages/audio-ui:
+    dependencies:
+      '@sonic-kit/audio-core':
+        specifier: workspace:*
+        version: link:../audio-core
+    devDependencies:
+      '@eslint/js':
+        specifier: ^10.0.1
+        version: 10.0.1(eslint@10.3.0(jiti@2.7.0))
+      '@types/react':
+        specifier: ^19.2.14
+        version: 19.2.14
+      eslint:
+        specifier: ^10.3.0
+        version: 10.3.0(jiti@2.7.0)
+      eslint-plugin-react-hooks:
+        specifier: ^7.1.1
+        version: 7.1.1(eslint@10.3.0(jiti@2.7.0))
+      eslint-plugin-react-refresh:
+        specifier: ^0.5.2
+        version: 0.5.2(eslint@10.3.0(jiti@2.7.0))
+      globals:
+        specifier: ^17.6.0
+        version: 17.6.0
+      react:
+        specifier: ^19.2.6
+        version: 19.2.6
+      typescript:
+        specifier: ~6.0.2
+        version: 6.0.3
+      typescript-eslint:
+        specifier: ^8.59.2
+        version: 8.59.3(eslint@10.3.0(jiti@2.7.0))(typescript@6.0.3)
       vitest:
         specifier: ^4.1.6
         version: 4.1.6(@types/node@24.12.4)(vite@8.0.13(@types/node@24.12.4)(jiti@2.7.0))

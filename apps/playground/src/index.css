@@ -1,4 +1,6 @@
 @import "tailwindcss";
+/* Tailwind only scans the app by default, the shared components need their classes too. */
+@source "../../../packages/audio-ui/src";
 
 @layer base {
   :root {

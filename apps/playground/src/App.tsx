@@ -6,6 +6,7 @@ import {
   type AudioData,
   type EightBandEqPreset,
 } from "@sonic-kit/audio-core";
+import { SliderControl, type EqBandSettings } from "@sonic-kit/audio-ui";
 import {
   createEffectChainNode,
   updateEffectChainNode,
@@ -13,9 +14,7 @@ import {
   type FilterUiType,
 } from "./audio/effect-chain";
 import { EightBandEqPanel } from "./components/EightBandEqPanel.tsx";
-import type { EqBandSettings } from "./components/eight-band-eq-ui";
 import { FilterResponseChart } from "./components/FilterResponseChart.tsx";
-import { SliderControl } from "./components/SliderControl.tsx";
 import type {
   RenderSettings,
   RenderWorkerResponse,

@@ -6,7 +6,7 @@ import {
   type EightBandEqPreset,
   type FilterType,
 } from "@sonic-kit/audio-core";
-import { clampNumber, roundToStep } from "../utils/scale-math";
+import { clampNumber, roundToStep } from "./scale-math";
 
 export type EqBandSettings = Required<EightBandEqBand>;
 

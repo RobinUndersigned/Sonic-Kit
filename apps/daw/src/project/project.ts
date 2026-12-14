@@ -4,7 +4,8 @@ import type { AudioAsset, Project, Track, TrackId } from "./project-types";
 export const EMPTY_PROJECT: Project = { assets: {}, tracks: [] };
 
 /**
- * Adds one track per asset. Every track gets a single clip that plays the whole asset from the given position.
+ * Adds one track per asset. Every track gets a single clip that plays the whole asset from the given position and an
+ * empty effect chain.
  *
  * @param project Project to extend.
  * @param assets Assets in the order of the new tracks.
@@ -28,6 +29,7 @@ export function addAudioTracks(
       id: createId(),
       name: removeFileExtension(asset.name),
       clips: [{ id: createId(), assetId: asset.id, start, offset: 0, duration: asset.duration }],
+      effects: [],
     }),
   );
 
@@ -66,6 +68,16 @@ export function getProjectDuration(project: Project): number {
   }
 
   return duration;
+}
+
+/**
+ * Returns the track that a selection refers to. The first track takes over if nothing is selected or the selected track
+ * was removed, so a project with tracks always has a selected track.
+ *
+ * @returns Identifier of the selected track, or `null` if the project has no tracks.
+ */
+export function resolveTrackSelection(project: Project, trackId: TrackId | null): TrackId | null {
+  return project.tracks.find(track => track.id === trackId)?.id ?? project.tracks[0]?.id ?? null;
 }
 
 function removeFileExtension(fileName: string): string {

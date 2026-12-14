@@ -2,6 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, type DragEve
 import { useStore } from "zustand";
 import { useDaw, usePlaybackPosition, useProject } from "../daw-hooks";
 import { getProjectDuration } from "../project/project";
+import type { TrackId } from "../project/project-types";
 import { TimeRuler } from "./TimeRuler";
 import { TrackRow } from "./TrackRow";
 import { ZoomControls } from "./ZoomControls";
@@ -16,12 +17,14 @@ const WHEEL_ZOOM_SPEED = 0.002;
 const WHEEL_LINE_HEIGHT = 16;
 
 type TimelineProps = {
+  selectedTrackId: TrackId | null;
+  onSelectTrack: (trackId: TrackId) => void;
   /** Imports files that are dropped onto the timeline at the time of the drop position. */
   onDropFiles: (files: File[], start: number) => void;
 };
 
 /** Ruler and tracks with their clips. The lanes scroll horizontally, the ruler and the track headers stay in place. */
-export function Timeline({ onDropFiles }: TimelineProps) {
+export function Timeline({ selectedTrackId, onSelectTrack, onDropFiles }: TimelineProps) {
   const { engine } = useDaw();
   const project = useProject();
   const [viewStore] = useState(createTimelineViewStore);
@@ -253,7 +256,15 @@ export function Timeline({ onDropFiles }: TimelineProps) {
           </div>
           <div className="relative">
             {project.tracks.map(track => (
-              <TrackRow key={track.id} track={track} assets={project.assets} laneWidth={laneWidth} onSeek={seek} />
+              <TrackRow
+                key={track.id}
+                track={track}
+                assets={project.assets}
+                laneWidth={laneWidth}
+                isSelected={track.id === selectedTrackId}
+                onSelect={onSelectTrack}
+                onSeek={seek}
+              />
             ))}
             <div
               ref={playheadLineRef}

@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { clampNumber } from "../utils/scale-math";
+import { clampNumber } from "./scale-math";
 
 type EditableValueProps = {
   value: number;
@@ -32,7 +32,8 @@ export function EditableValue({ value, min, max, step, formatter, onCommit }: Ed
     return (
       <input
         autoFocus
-        className="w-24 rounded-md border border-cyan-300/40 bg-slate-900 px-2 py-1 text-right text-xs text-cyan-100 outline-none"
+        // Stays above neighboring controls when it is wider than its column.
+        className="relative z-10 w-24 rounded-md border border-cyan-300/40 bg-slate-900 px-2 py-1 text-right text-xs text-cyan-100 outline-none"
         type="number"
         min={min}
         max={max}
@@ -56,7 +57,7 @@ export function EditableValue({ value, min, max, step, formatter, onCommit }: Ed
   return (
     <button
       type="button"
-      className="rounded-md border border-transparent px-2 py-1 text-xs text-cyan-200 hover:border-cyan-300/30"
+      className="whitespace-nowrap rounded-md border border-transparent px-2 py-1 text-xs text-cyan-200 hover:border-cyan-300/30"
       onDoubleClick={() => {
         setDraftValue(value.toString());
         setIsEditing(true);

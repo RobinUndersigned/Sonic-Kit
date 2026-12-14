@@ -4,7 +4,7 @@ import {
   interpolateLogarithmic,
   normalizeLogarithmic,
   roundToStep,
-} from "../utils/scale-math";
+} from "./scale-math";
 
 type SliderScale = "linear" | "logarithmic";
 

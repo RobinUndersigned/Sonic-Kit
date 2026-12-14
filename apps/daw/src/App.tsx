@@ -1,15 +1,22 @@
 import { useState } from "react";
+import { useStore } from "zustand";
 import { ImportButton } from "./components/ImportButton";
 import { ImportStatusLine, type ImportStatus } from "./components/ImportStatusLine";
 import { TransportBar } from "./components/TransportBar";
 import { useDaw } from "./daw-hooks";
+import { EffectChainPanel } from "./effects/EffectChainPanel";
 import { useTransportShortcuts } from "./hooks/use-transport-shortcuts";
 import { useWindowFileDropGuard } from "./hooks/use-window-file-drop-guard";
+import { resolveTrackSelection } from "./project/project";
+import type { TrackId } from "./project/project-types";
 import { Timeline } from "./timeline/Timeline";
 
 export function App() {
   const daw = useDaw();
   const [importStatus, setImportStatus] = useState<ImportStatus>({ kind: "idle" });
+  const [trackSelection, setTrackSelection] = useState<TrackId | null>(null);
+  // Falls back to the first track, so the effects of a track are shown right after the import.
+  const selectedTrackId = useStore(daw.store, ({ project }) => resolveTrackSelection(project, trackSelection));
 
   useTransportShortcuts();
   useWindowFileDropGuard();
@@ -39,7 +46,12 @@ export function App() {
           />
         </div>
       </header>
-      <Timeline onDropFiles={(files, start) => void importFiles(files, start)} />
+      <Timeline
+        selectedTrackId={selectedTrackId}
+        onSelectTrack={setTrackSelection}
+        onDropFiles={(files, start) => void importFiles(files, start)}
+      />
+      <EffectChainPanel trackId={selectedTrackId} />
       <ImportStatusLine status={importStatus} />
     </main>
   );

@@ -5,9 +5,8 @@ import {
   filterTypeUsesQ,
   type EightBandEqPreset,
 } from "@sonic-kit/audio-core";
-import { EqResponseChart } from "./EqResponseChart.tsx";
-import { SliderControl } from "./SliderControl.tsx";
 import {
+  EqResponseChart,
   EQ_BAND_TYPES,
   EQ_FREQUENCY_RANGE,
   EQ_GAIN_RANGE,
@@ -18,8 +17,9 @@ import {
   formatQ,
   getEqBandColor,
   getEqBandTypeLabel,
+  SliderControl,
   type EqBandSettings,
-} from "./eight-band-eq-ui";
+} from "@sonic-kit/audio-ui";
 
 type EightBandEqPanelProps = {
   enabled: boolean;

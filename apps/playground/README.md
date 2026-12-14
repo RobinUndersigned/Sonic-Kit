@@ -58,7 +58,8 @@ pnpm --filter playground preview
 
 - App Entry: `apps/playground/src/main.tsx`
 - Main page: `apps/playground/src/App.tsx`
-- UI Components: `apps/playground/src/components`
+- Panels of the filter and the eight-band EQ: `apps/playground/src/components`
+- Shared controls and response charts: [`packages/audio-ui`](../../packages/audio-ui/README.md)
 - Real-time effect chain: `apps/playground/src/audio/effect-chain.ts`, processed by the AudioWorklet in `apps/playground/src/worklets/filter-chain.worklet.ts`
 - Render Worker: `apps/playground/src/workers/render.worker.ts`
 
@@ -68,4 +69,4 @@ pnpm --filter playground preview
 - TypeScript
 - Vite
 - Tailwind CSS
-- `@sonic-kit/audio-core`
+- `@sonic-kit/audio-core` and `@sonic-kit/audio-ui`

@@ -2,7 +2,7 @@ import {
   clampNumber,
   interpolateLogarithmic,
   normalizeLogarithmic,
-} from "../utils/scale-math";
+} from "./scale-math";
 
 export const RESPONSE_CHART_MIN_FREQUENCY = 20;
 export const RESPONSE_CHART_MIN_DB = -24;
@@ -90,4 +90,38 @@ export function yToDb(frame: ResponseChartFrame, y: number): number {
   const normalized = clampNumber((frame.padding + frame.innerHeight - y) / frame.innerHeight, 0, 1);
 
   return RESPONSE_CHART_MIN_DB + normalized * (RESPONSE_CHART_MAX_DB - RESPONSE_CHART_MIN_DB);
+}
+
+/**
+ * Creates the SVG path of a response curve. The dB values are not limited, so clip the path to the plot area.
+ */
+export function createResponseLinePath(
+  frame: ResponseChartFrame,
+  frequencies: readonly number[],
+  responseDb: readonly number[],
+): string {
+  return frequencies
+    .map((frequency, index) => {
+      const x = frequencyToX(frame, frequency).toFixed(2);
+      const y = dbToUnclampedY(frame, responseDb[index]).toFixed(2);
+
+      return `${index === 0 ? "M" : "L"}${x},${y}`;
+    })
+    .join(" ");
+}
+
+/**
+ * Creates the SVG path of the area between a response curve and a horizontal baseline.
+ */
+export function createResponseAreaPath(
+  frame: ResponseChartFrame,
+  frequencies: readonly number[],
+  responseDb: readonly number[],
+  baselineY: number,
+): string {
+  const firstX = frequencyToX(frame, frequencies[0]).toFixed(2);
+  const lastX = frequencyToX(frame, frequencies[frequencies.length - 1]).toFixed(2);
+  const y = baselineY.toFixed(2);
+
+  return `${createResponseLinePath(frame, frequencies, responseDb)} L${lastX},${y} L${firstX},${y} Z`;
 }

@@ -3,6 +3,7 @@ import type { ProjectStore } from "../project/project-store";
 import type { Clip, Project, TrackId } from "../project/project-types";
 import type { AssetLibrary } from "./asset-library";
 import { getClipPlayback } from "./clip-playback";
+import { EffectChainNode, loadEffectChainModule } from "./effect-chain-node";
 
 // Lead time for starting sources, so that all clips of a start begin on the same audio frame.
 const START_DELAY = 0.05;
@@ -19,6 +20,9 @@ export type TransportState = {
   position: number;
 };
 
+/** Availability of the track effects, which need the effect chain processor in the audio context. */
+export type EffectsStatus = { kind: "idle" | "loading" | "ready" } | { kind: "failed"; message: string };
+
 type AudioGraph = {
   context: AudioContext;
   master: GainNode;
@@ -34,16 +38,19 @@ type Voice = {
 };
 
 type TrackChannel = {
-  /** Entry of all clips of the track, the place for track effects, volume and pan. */
+  /** Sums the clips of the track. */
   input: GainNode;
+  /** Effects between the input and the master, `null` while the input is connected to the master directly. */
+  effects: EffectChainNode | null;
   /** Clips the voices were scheduled for. */
   clips: readonly Clip[];
   voices: Set<Voice>;
 };
 
 /**
- * Plays the project of the store. Every track gets a channel in the audio graph, the clips are scheduled as buffer
- * sources on the audio clock. Project changes take effect immediately, also during playback.
+ * Plays the project of the store. Every track gets a channel in the audio graph, which runs the clips of the track
+ * through its effects. The clips are scheduled as buffer sources on the audio clock. Project changes take effect
+ * immediately, also during playback.
  */
 export class AudioEngine {
   private readonly getContext: () => AudioContext;
@@ -53,6 +60,7 @@ export class AudioEngine {
   private project: Project;
   private graph: AudioGraph | null = null;
   private state: TransportState = { isPlaying: false, position: 0 };
+  private effectsStatus: EffectsStatus = { kind: "idle" };
   /** Context time at which the position of the state is played. */
   private startTime = 0;
   private endCheckTimer: number | undefined;
@@ -73,6 +81,8 @@ export class AudioEngine {
   };
 
   getTransportState = (): TransportState => this.state;
+
+  getEffectsStatus = (): EffectsStatus => this.effectsStatus;
 
   /** Transport position in seconds that is audible right now. */
   getPosition = (): number => {
@@ -141,6 +151,9 @@ export class AudioEngine {
     if (this.graph) {
       this.syncChannels(this.graph);
       this.checkEnd();
+    } else if (project.tracks.length > 0) {
+      // Loads the effects before the first playback, so it starts with them.
+      this.getGraph();
     }
   }
 
@@ -152,12 +165,30 @@ export class AudioEngine {
       master.connect(context.destination);
       this.graph = { context, master };
       this.syncChannels(this.graph);
+      void this.loadEffects(this.graph);
     }
 
     return this.graph;
   }
 
-  /** Creates and removes channels for the tracks of the project and reschedules tracks whose clips changed. */
+  /** Routes all channels through effect chain nodes once the processor is loaded. Until then, effects are bypassed. */
+  private async loadEffects(graph: AudioGraph): Promise<void> {
+    this.setEffectsStatus({ kind: "loading" });
+
+    try {
+      await loadEffectChainModule(graph.context);
+    } catch (error) {
+      console.error("Could not load the effect chain processor.", error);
+      this.setEffectsStatus({ kind: "failed", message: error instanceof Error ? error.message : String(error) });
+
+      return;
+    }
+
+    this.setEffectsStatus({ kind: "ready" });
+    this.syncChannels(graph);
+  }
+
+  /** Creates and removes channels for the tracks of the project and updates their clips and effects. */
   private syncChannels(graph: AudioGraph): void {
     const trackIds = new Set(this.project.tracks.map(track => track.id));
 
@@ -165,7 +196,10 @@ export class AudioEngine {
       if (!trackIds.has(trackId)) {
         this.channels.delete(trackId);
         this.stopVoices(channel, graph.context.currentTime);
-        window.setTimeout(() => channel.input.disconnect(), CHANNEL_RELEASE_DELAY_MS);
+        window.setTimeout(() => {
+          channel.input.disconnect();
+          channel.effects?.dispose();
+        }, CHANNEL_RELEASE_DELAY_MS);
       }
     }
 
@@ -176,10 +210,19 @@ export class AudioEngine {
       let channel = this.channels.get(track.id);
 
       if (!channel) {
-        channel = { input: new GainNode(graph.context), clips: [], voices: new Set() };
+        channel = { input: new GainNode(graph.context), effects: null, clips: [], voices: new Set() };
         channel.input.connect(graph.master);
         this.channels.set(track.id, channel);
       }
+
+      if (!channel.effects && this.effectsStatus.kind === "ready") {
+        // The new node starts transparent and glides to the effects, so this does not click during playback.
+        channel.effects = new EffectChainNode(graph.context);
+        channel.input.disconnect();
+        channel.input.connect(channel.effects.node).connect(graph.master);
+      }
+
+      channel.effects?.update(track.effects);
 
       if (channel.clips !== track.clips) {
         channel.clips = track.clips;
@@ -299,7 +342,15 @@ export class AudioEngine {
 
   private setState(state: TransportState): void {
     this.state = state;
+    this.notifyListeners();
+  }
 
+  private setEffectsStatus(effectsStatus: EffectsStatus): void {
+    this.effectsStatus = effectsStatus;
+    this.notifyListeners();
+  }
+
+  private notifyListeners(): void {
     for (const listener of this.listeners) {
       listener();
     }
