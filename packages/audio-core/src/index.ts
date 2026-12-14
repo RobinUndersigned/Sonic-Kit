@@ -54,3 +54,12 @@ export {
   DEFAULT_EIGHT_BAND_EQ_BANDS,
   EIGHT_BAND_EQ_PRESETS,
 } from "./eight-band-eq-presets";
+
+export {
+  computeWaveformPeaks,
+  readWaveformColumns,
+  type WaveformColumns,
+  type WaveformPeakLevel,
+  type WaveformPeaks,
+  type WaveformPeaksOptions,
+} from "./waveform-peaks";

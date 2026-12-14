@@ -44,14 +44,23 @@ jobs:
       - name: Build playground
         run: pnpm --filter playground build
 
+      - name: Build DAW
+        run: pnpm --filter daw build
+
+      - name: Prepare deployment
+        run: |
+          mkdir -p deploy/playground deploy/daw
+          cp -R apps/playground/dist/. deploy/playground/
+          cp -R apps/daw/dist/. deploy/daw/
+
       - name: Configure GitHub Pages
-        uses: actions/configure-pages@v6
+        uses: actions/configure-pages@v5
 
       - name: Upload build artifact
-        uses: actions/upload-pages-artifact@v5
+        uses: actions/upload-pages-artifact@v4
         with:
-          path: apps/playground/dist
+          path: deploy
 
       - name: Deploy to GitHub Pages
         id: deployment
-        uses: actions/deploy-pages@v5
+        uses: actions/deploy-pages@v4
