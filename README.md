@@ -2,6 +2,8 @@
 
 TypeScript toolkit for non-destructive audio editing and filtering, with an interactive browser playground to try every operation.
 
+[![Live Demo](https://img.shields.io/badge/Live-Demo-blue)](https://robinundersigned.github.io/Sonic-Kit/)
+
 The repository is a pnpm monorepo:
 
 | Path | Package | Purpose |
