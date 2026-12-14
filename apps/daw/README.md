@@ -109,8 +109,8 @@ The shortcuts are ignored while a text field has the focus.
 - Waveform peaks worker: `src/workers`
 - Timeline with ruler, tracks, clips, zoom and canvas drawing: `src/timeline`
 - Transport bar, import, knob and drop-down list: `src/components`
-- Controls and response charts shared with the playground: [`packages/audio-ui`](../../packages/audio-ui/README.md)
 - Keyboard shortcuts and protection against opening dropped files in the tab: `src/hooks`
+- Controls and response charts shared with the playground: [`packages/audio-ui`](../../packages/audio-ui/README.md)
 
 ## Limitations
 
