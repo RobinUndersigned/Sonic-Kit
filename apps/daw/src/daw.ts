@@ -120,6 +120,7 @@ export class Daw {
   /**
    * Sets the fader of a track.
    *
+   * @param trackId Identifier of the track.
    * @param volume Linear gain from 0 (silent) over 1 (0 dB) to 2 (about +6 dB).
    * @throws RangeError If the volume is outside of this range.
    */
@@ -130,6 +131,7 @@ export class Daw {
   /**
    * Sets the stereo position of a track.
    *
+   * @param trackId Identifier of the track.
    * @param pan Position from -1 (left) over 0 (center) to 1 (right).
    * @throws RangeError If the position is outside of this range.
    */

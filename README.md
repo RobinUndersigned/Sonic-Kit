@@ -89,6 +89,8 @@ Both apps are static single-page apps without a backend, and their assets are re
 
 ## Architecture Decisions
 
+The decisions below are summarized. [`docs/architecture-decisions.md`](docs/architecture-decisions.md) records all of them as ADRs with context, rationale, alternatives and consequences, plus open points.
+
 - **Platform-independent core:** All processing works on plain `AudioData` objects with sample rate, channel count, length, duration and one `Float32Array` per channel. Browser APIs are only used in the adapters, so the DSP code runs and is tested in Node without a browser.
 - **Immutable, non-destructive pipeline:** Every `AudioProject` operation returns a new project that records the operation. `render()` applies the recorded operations to the untouched source audio, so changing a parameter never processes already processed audio again.
 - **Shared DSP math for audio and charts:** `createBiquadCoefficients`, `getBiquadMagnitudeDb` and `getEightBandEqResponseDb` are used for rendering, for the real-time effects and for the response charts, so the charts show exactly what you hear.
