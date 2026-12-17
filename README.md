@@ -12,7 +12,7 @@ The repository is a pnpm monorepo:
 | [`packages/audio-core`](packages/audio-core/README.md) | `@sonic-kit/audio-core` | DSP library with editing operations, biquad filters, EQs and browser adapters |
 | [`packages/audio-ui`](packages/audio-ui/README.md) | `@sonic-kit/audio-ui` | React controls and frequency response charts shared by both apps |
 | [`apps/playground`](apps/playground/README.md) | `playground` | React demo app to load audio, tweak parameters, render and compare results |
-| [`apps/daw`](apps/daw/README.md) | `daw` | Browser-based multitrack DAW with audio import, waveform timeline, synchronized playback and real-time effect chains |
+| [`apps/daw`](apps/daw/README.md) | `daw` | Browser-based multitrack DAW with audio import, waveform timeline, synchronized playback, real-time effect chains and a mixer |
 
 ## Features
 
@@ -25,7 +25,7 @@ The repository is a pnpm monorepo:
 - Multi-level waveform peaks for fast waveform displays at every zoom level
 - Browser adapters for `File` <-> `AudioData` <-> `AudioBuffer`
 - Playground with real-time filter and EQ changes during playback, worker-based rendering and interactive frequency response charts
-- DAW with multiple tracks, waveforms, a zoomable timeline, synchronized playback and a real-time effect chain per track
+- DAW with multiple tracks, waveforms, a zoomable timeline, synchronized playback, a real-time effect chain per track and a mixer with volume, pan, mute, solo and level meters
 
 ## Requirements
 

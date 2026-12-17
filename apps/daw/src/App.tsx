@@ -1,10 +1,10 @@
 import { useState } from "react";
 import { useStore } from "zustand";
+import { BottomPanel } from "./components/BottomPanel";
 import { ImportButton } from "./components/ImportButton";
 import { ImportStatusLine, type ImportStatus } from "./components/ImportStatusLine";
 import { TransportBar } from "./components/TransportBar";
 import { useDaw } from "./daw-hooks";
-import { EffectChainPanel } from "./effects/EffectChainPanel";
 import { useTransportShortcuts } from "./hooks/use-transport-shortcuts";
 import { useWindowFileDropGuard } from "./hooks/use-window-file-drop-guard";
 import { resolveTrackSelection } from "./project/project";
@@ -51,7 +51,7 @@ export function App() {
         onSelectTrack={setTrackSelection}
         onDropFiles={(files, start) => void importFiles(files, start)}
       />
-      <EffectChainPanel trackId={selectedTrackId} />
+      <BottomPanel selectedTrackId={selectedTrackId} onSelectTrack={setTrackSelection} />
       <ImportStatusLine status={importStatus} />
     </main>
   );

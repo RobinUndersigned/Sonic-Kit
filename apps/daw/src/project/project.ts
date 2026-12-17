@@ -1,11 +1,12 @@
 import { createRandomId } from "./create-random-id";
 import type { AudioAsset, Project, Track, TrackId } from "./project-types";
+import { DEFAULT_VOLUME } from "./track-mixer";
 
-export const EMPTY_PROJECT: Project = { assets: {}, tracks: [] };
+export const EMPTY_PROJECT: Project = { assets: {}, tracks: [], master: { volume: DEFAULT_VOLUME } };
 
 /**
- * Adds one track per asset. Every track gets a single clip that plays the whole asset from the given position and an
- * empty effect chain.
+ * Adds one track per asset. Every track gets a single clip that plays the whole asset from the given position, an
+ * empty effect chain and a centered fader at 0 dB.
  *
  * @param project Project to extend.
  * @param assets Assets in the order of the new tracks.
@@ -30,10 +31,15 @@ export function addAudioTracks(
       name: removeFileExtension(asset.name),
       clips: [{ id: createId(), assetId: asset.id, start, offset: 0, duration: asset.duration }],
       effects: [],
+      volume: DEFAULT_VOLUME,
+      pan: 0,
+      muted: false,
+      soloed: false,
     }),
   );
 
   return {
+    ...project,
     assets: { ...project.assets, ...Object.fromEntries(assets.map(asset => [asset.id, asset])) },
     tracks: [...project.tracks, ...tracks],
   };
@@ -54,7 +60,7 @@ export function removeTrack(project: Project, trackId: TrackId): Project {
   const usedAssetIds = new Set(tracks.flatMap(track => track.clips.map(clip => clip.assetId)));
   const assets = Object.fromEntries(Object.entries(project.assets).filter(([assetId]) => usedAssetIds.has(assetId)));
 
-  return { assets, tracks };
+  return { ...project, assets, tracks };
 }
 
 /** End of the last clip in seconds, `0` for a project without clips. */

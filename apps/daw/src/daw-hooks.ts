@@ -3,6 +3,7 @@ import { createContext, useContext, useLayoutEffect, useSyncExternalStore } from
 import { useStore } from "zustand";
 import type { EffectsStatus, TransportState } from "./audio/audio-engine";
 import type { Daw } from "./daw";
+import type { MeterListener, MeterSource } from "./mixer/level-meter-loop";
 import type { AssetId, Project } from "./project/project-types";
 
 export const DawContext = createContext<Daw | null>(null);
@@ -64,4 +65,16 @@ export function usePlaybackPosition(update: (position: number) => void): void {
 
     return () => cancelAnimationFrame(frame);
   }, [engine, transport, update]);
+}
+
+/**
+ * Calls `update` with the meter of a track or the master right away and then with every change. Meters use it to
+ * update the DOM on every animation frame without re-rendering.
+ *
+ * @param update Memoized callback, a new callback subscribes again.
+ */
+export function useLevelMeter(source: MeterSource, update: MeterListener): void {
+  const { meters } = useDaw();
+
+  useLayoutEffect(() => meters.subscribe(source, update), [meters, source, update]);
 }

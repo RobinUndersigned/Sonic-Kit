@@ -13,30 +13,10 @@ type EffectChainPanelProps = {
 
 /** Device panel of the selected track. The signal flows from left to right through its effects. */
 export function EffectChainPanel({ trackId }: EffectChainPanelProps) {
-  const daw = useDaw();
-  const track = useStore(daw.store, ({ project }) => project.tracks.find(({ id }) => id === trackId));
-  const effectsStatus = useEffectsStatus();
+  const track = useTrack(trackId);
 
   return (
-    <section
-      aria-label="Effects"
-      data-testid="effect-chain-panel"
-      className="flex h-80 shrink-0 flex-col rounded-2xl border border-white/10 bg-slate-950/70"
-    >
-      <header className="flex min-w-0 items-center gap-3 border-b border-white/10 px-4 py-2">
-        <h2 className="text-sm font-semibold text-slate-200">Effects</h2>
-        {track && (
-          <span className="truncate text-sm text-slate-400" title={track.name}>
-            {track.name}
-          </span>
-        )}
-        {effectsStatus.kind === "loading" && <span className="text-xs text-slate-500">Loading effects…</span>}
-        {effectsStatus.kind === "failed" && (
-          <p role="alert" className="ml-auto truncate text-sm text-rose-300" title={effectsStatus.message}>
-            Effects are bypassed: {effectsStatus.message}
-          </p>
-        )}
-      </header>
+    <div data-testid="effect-chain-panel" className="flex min-h-0 flex-1 flex-col">
       {track ? (
         // A new chain per track resets the drag state and the scroll position.
         <EffectChain key={track.id} track={track} />
@@ -45,8 +25,36 @@ export function EffectChainPanel({ trackId }: EffectChainPanelProps) {
           Import audio to add effects to its tracks.
         </p>
       )}
-    </section>
+    </div>
   );
+}
+
+/** Name of the track whose effects are shown, and whether the effects are loading or bypassed. */
+export function EffectChainStatus({ trackId }: EffectChainPanelProps) {
+  const track = useTrack(trackId);
+  const effectsStatus = useEffectsStatus();
+
+  return (
+    <>
+      {track && (
+        <span className="truncate text-sm text-slate-400" title={track.name}>
+          {track.name}
+        </span>
+      )}
+      {effectsStatus.kind === "loading" && <span className="text-xs text-slate-500">Loading effects…</span>}
+      {effectsStatus.kind === "failed" && (
+        <p role="alert" className="ml-auto truncate text-sm text-rose-300" title={effectsStatus.message}>
+          Effects are bypassed: {effectsStatus.message}
+        </p>
+      )}
+    </>
+  );
+}
+
+function useTrack(trackId: TrackId | null): Track | undefined {
+  const daw = useDaw();
+
+  return useStore(daw.store, ({ project }) => project.tracks.find(({ id }) => id === trackId));
 }
 
 type EffectDrag = {

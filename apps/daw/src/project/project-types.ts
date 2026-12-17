@@ -71,12 +71,26 @@ export type Track = {
   id: TrackId;
   name: string;
   clips: readonly Clip[];
-  /** Effects in processing order. The track signal runs through all of them before it reaches the master. */
+  /** Effects in processing order. The track signal runs through all of them before it reaches the fader. */
   effects: readonly Effect[];
+  /** Linear gain of the fader after the effects, from 0 (silent) over 1 (0 dB) to `MAX_VOLUME`. */
+  volume: number;
+  /** Stereo position from -1 (left) over 0 (center) to 1 (right). */
+  pan: number;
+  muted: boolean;
+  /** While any track is soloed, only the soloed tracks are audible. */
+  soloed: boolean;
+};
+
+/** Fader of the sum of all tracks. */
+export type MasterChannel = {
+  /** Linear gain from 0 (silent) over 1 (0 dB) to `MAX_VOLUME`. */
+  volume: number;
 };
 
 /** Serializable description of the arrangement. Every change creates a new project object. */
 export type Project = {
   assets: Readonly<Record<AssetId, AudioAsset>>;
   tracks: readonly Track[];
+  master: MasterChannel;
 };

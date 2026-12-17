@@ -55,9 +55,19 @@ const BASS_EQ: EightBandEqEffect = {
 const MIX_PROJECT: Project = {
   assets: {},
   tracks: [
-    { id: "track-vocals", name: "Vocals", clips: [], effects: [VOCAL_LOW_CUT, VOCAL_TONE, VOCAL_SIBILANCE_NOTCH] },
-    { id: "track-bass", name: "Bass", clips: [], effects: [BASS_EQ] },
+    {
+      id: "track-vocals",
+      name: "Vocals",
+      clips: [],
+      effects: [VOCAL_LOW_CUT, VOCAL_TONE, VOCAL_SIBILANCE_NOTCH],
+      volume: 1,
+      pan: 0,
+      muted: false,
+      soloed: false,
+    },
+    { id: "track-bass", name: "Bass", clips: [], effects: [BASS_EQ], volume: 0.8, pan: 0, muted: false, soloed: false },
   ],
+  master: { volume: 1 },
 };
 const [VOCALS_TRACK, BASS_TRACK] = MIX_PROJECT.tracks;
 
@@ -67,7 +77,7 @@ describe("track-effects", () => {
       const project = addTrackEffect(MIX_PROJECT, "track-vocals", VOCAL_HIGH_CUT);
 
       expect(project).toEqual({
-        assets: {},
+        ...MIX_PROJECT,
         tracks: [
           { ...VOCALS_TRACK, effects: [VOCAL_LOW_CUT, VOCAL_TONE, VOCAL_SIBILANCE_NOTCH, VOCAL_HIGH_CUT] },
           BASS_TRACK,
@@ -104,7 +114,7 @@ describe("track-effects", () => {
       const project = removeTrackEffect(MIX_PROJECT, "track-vocals", "effect-vocal-tone");
 
       expect(project).toEqual({
-        assets: {},
+        ...MIX_PROJECT,
         tracks: [{ ...VOCALS_TRACK, effects: [VOCAL_LOW_CUT, VOCAL_SIBILANCE_NOTCH] }, BASS_TRACK],
       });
       expect(project.tracks[1]).toBe(BASS_TRACK);
@@ -127,7 +137,7 @@ describe("track-effects", () => {
     ])("moves %s to position %s", (effectId, index, effects) => {
       const project = moveTrackEffect(MIX_PROJECT, "track-vocals", effectId, index);
 
-      expect(project).toEqual({ assets: {}, tracks: [{ ...VOCALS_TRACK, effects }, BASS_TRACK] });
+      expect(project).toEqual({ ...MIX_PROJECT, tracks: [{ ...VOCALS_TRACK, effects }, BASS_TRACK] });
       expect(project.tracks[1]).toBe(BASS_TRACK);
     });
 
@@ -153,7 +163,7 @@ describe("track-effects", () => {
       const project = replaceTrackEffect(MIX_PROJECT, "track-vocals", brighterTone);
 
       expect(project).toEqual({
-        assets: {},
+        ...MIX_PROJECT,
         tracks: [{ ...VOCALS_TRACK, effects: [VOCAL_LOW_CUT, brighterTone, VOCAL_SIBILANCE_NOTCH] }, BASS_TRACK],
       });
       expect(project.tracks[0].effects[0]).toBe(VOCAL_LOW_CUT);

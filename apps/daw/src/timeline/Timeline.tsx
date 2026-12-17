@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type DragEvent } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type DragEvent } from "react";
 import { useStore } from "zustand";
 import { useDaw, usePlaybackPosition, useProject } from "../daw-hooks";
 import { getProjectDuration } from "../project/project";
 import type { TrackId } from "../project/project-types";
+import { getAudibleTrackIds } from "../project/track-mixer";
 import { TimeRuler } from "./TimeRuler";
 import { TrackRow } from "./TrackRow";
 import { ZoomControls } from "./ZoomControls";
@@ -27,6 +28,7 @@ type TimelineProps = {
 export function Timeline({ selectedTrackId, onSelectTrack, onDropFiles }: TimelineProps) {
   const { engine } = useDaw();
   const project = useProject();
+  const audibleTrackIds = useMemo(() => getAudibleTrackIds(project), [project]);
   const [viewStore] = useState(createTimelineViewStore);
   const pixelsPerSecond = useStore(viewStore, view => view.pixelsPerSecond);
   const viewportWidth = useStore(viewStore, view => view.viewportWidth);
@@ -262,6 +264,7 @@ export function Timeline({ selectedTrackId, onSelectTrack, onDropFiles }: Timeli
                 assets={project.assets}
                 laneWidth={laneWidth}
                 isSelected={track.id === selectedTrackId}
+                isAudible={audibleTrackIds.has(track.id)}
                 onSelect={onSelectTrack}
                 onSeek={seek}
               />

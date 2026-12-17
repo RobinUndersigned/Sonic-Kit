@@ -5,6 +5,7 @@ import type { AudioAsset, Project } from "./project-types";
 const DRUMS_ASSET: AudioAsset = { id: "asset-drums", name: "Drums.wav", duration: 184.32 };
 const VOCALS_ASSET: AudioAsset = { id: "asset-vocals", name: "Lead Vocals.flac", duration: 176.5 };
 const BASS_ASSET: AudioAsset = { id: "asset-bass", name: "Bass.mp3", duration: 180 };
+const KEYS_ASSET: AudioAsset = { id: "asset-keys", name: "Keys.ogg", duration: 95.25 };
 
 function createSequentialIds(): () => string {
   let count = 0;
@@ -12,7 +13,10 @@ function createSequentialIds(): () => string {
   return () => `id-${++count}`;
 }
 
-/** Drums on the first track, drums and vocals on the second track, bass on the third track. */
+/**
+ * Drums on the first track, drums and vocals on the second track, bass on the third track. The mix track is muted and
+ * the bass is soloed.
+ */
 const ARRANGED_PROJECT: Project = {
   assets: { [DRUMS_ASSET.id]: DRUMS_ASSET, [VOCALS_ASSET.id]: VOCALS_ASSET, [BASS_ASSET.id]: BASS_ASSET },
   tracks: [
@@ -21,6 +25,10 @@ const ARRANGED_PROJECT: Project = {
       name: "Drums",
       clips: [{ id: "clip-drums", assetId: DRUMS_ASSET.id, start: 0, offset: 0, duration: 184.32 }],
       effects: [],
+      volume: 1,
+      pan: 0,
+      muted: false,
+      soloed: false,
     },
     {
       id: "track-mix",
@@ -30,19 +38,28 @@ const ARRANGED_PROJECT: Project = {
         { id: "clip-mix-vocals", assetId: VOCALS_ASSET.id, start: 30, offset: 0, duration: 176.5 },
       ],
       effects: [],
+      volume: 0.5,
+      pan: -0.25,
+      muted: true,
+      soloed: false,
     },
     {
       id: "track-bass",
       name: "Bass",
       clips: [{ id: "clip-bass", assetId: BASS_ASSET.id, start: 12, offset: 2, duration: 150 }],
       effects: [],
+      volume: 1.4,
+      pan: 0.1,
+      muted: false,
+      soloed: true,
     },
   ],
+  master: { volume: 0.8 },
 };
 
 describe("project", () => {
   describe("addAudioTracks", () => {
-    it("adds a track with a clip over the whole asset and an empty effect chain for every asset", () => {
+    it("adds a track with a clip over the whole asset, an empty effect chain and a neutral fader for every asset", () => {
       const project = addAudioTracks(EMPTY_PROJECT, [DRUMS_ASSET, VOCALS_ASSET], 0, createSequentialIds());
 
       expect(project).toEqual({
@@ -53,35 +70,47 @@ describe("project", () => {
             name: "Drums",
             clips: [{ id: "id-2", assetId: DRUMS_ASSET.id, start: 0, offset: 0, duration: 184.32 }],
             effects: [],
+            volume: 1,
+            pan: 0,
+            muted: false,
+            soloed: false,
           },
           {
             id: "id-3",
             name: "Lead Vocals",
             clips: [{ id: "id-4", assetId: VOCALS_ASSET.id, start: 0, offset: 0, duration: 176.5 }],
             effects: [],
+            volume: 1,
+            pan: 0,
+            muted: false,
+            soloed: false,
           },
         ],
+        master: { volume: 1 },
       });
     });
 
-    it("keeps the existing tracks and places the new clips at the start position", () => {
-      const existingProject = addAudioTracks(EMPTY_PROJECT, [DRUMS_ASSET], 0, () => "existing");
-
-      const project = addAudioTracks(existingProject, [BASS_ASSET], 12.5, createSequentialIds());
+    it("keeps the existing tracks and the master and places the new clips at the start position", () => {
+      const project = addAudioTracks(ARRANGED_PROJECT, [KEYS_ASSET], 12.5, createSequentialIds());
 
       expect(project).toEqual({
-        assets: { [DRUMS_ASSET.id]: DRUMS_ASSET, [BASS_ASSET.id]: BASS_ASSET },
+        assets: { ...ARRANGED_PROJECT.assets, [KEYS_ASSET.id]: KEYS_ASSET },
         tracks: [
-          existingProject.tracks[0],
+          ...ARRANGED_PROJECT.tracks,
           {
             id: "id-1",
-            name: "Bass",
-            clips: [{ id: "id-2", assetId: BASS_ASSET.id, start: 12.5, offset: 0, duration: 180 }],
+            name: "Keys",
+            clips: [{ id: "id-2", assetId: KEYS_ASSET.id, start: 12.5, offset: 0, duration: 95.25 }],
             effects: [],
+            volume: 1,
+            pan: 0,
+            muted: false,
+            soloed: false,
           },
         ],
+        master: { volume: 0.8 },
       });
-      expect(project.tracks[0]).toBe(existingProject.tracks[0]);
+      expect(project.tracks[0]).toBe(ARRANGED_PROJECT.tracks[0]);
     });
 
     it.each([
@@ -102,12 +131,13 @@ describe("project", () => {
   });
 
   describe("removeTrack", () => {
-    it("removes the track and the assets that no other track uses", () => {
+    it("removes the track and the assets that no other track uses and keeps the master", () => {
       const project = removeTrack(ARRANGED_PROJECT, "track-mix");
 
       expect(project).toEqual({
         assets: { [DRUMS_ASSET.id]: DRUMS_ASSET, [BASS_ASSET.id]: BASS_ASSET },
         tracks: [ARRANGED_PROJECT.tracks[0], ARRANGED_PROJECT.tracks[2]],
+        master: { volume: 0.8 },
       });
     });
 
@@ -122,7 +152,10 @@ describe("project", () => {
     });
 
     it("returns 0 for a project without clips", () => {
-      const project: Project = { assets: {}, tracks: [{ id: "track-empty", name: "Empty", clips: [], effects: [] }] };
+      const project: Project = {
+        ...EMPTY_PROJECT,
+        tracks: [{ ...ARRANGED_PROJECT.tracks[0], id: "track-empty", name: "Empty", clips: [] }],
+      };
 
       expect(getProjectDuration(project)).toBe(0);
     });

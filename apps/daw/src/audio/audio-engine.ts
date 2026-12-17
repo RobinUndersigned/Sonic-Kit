@@ -1,14 +1,18 @@
 import { getProjectDuration } from "../project/project";
 import type { ProjectStore } from "../project/project-store";
 import type { Clip, Project, TrackId } from "../project/project-types";
+import { getAudibleTrackIds } from "../project/track-mixer";
 import type { AssetLibrary } from "./asset-library";
 import { getClipPlayback } from "./clip-playback";
 import { EffectChainNode, loadEffectChainModule } from "./effect-chain-node";
+import { PeakMeter, SILENT_PEAKS, type StereoPeaks } from "./peak-meter";
 
 // Lead time for starting sources, so that all clips of a start begin on the same audio frame.
 const START_DELAY = 0.05;
 // Gain ramp that avoids clicks where playback starts or stops inside the audio.
 const FADE_TIME = 0.005;
+// Time constant of fader and pan changes, short enough for real-time moves and long enough to avoid clicks.
+const MIXER_SMOOTHING_TIME = 0.01;
 // Delay before a removed track leaves the graph, so that its clips can fade out.
 const CHANNEL_RELEASE_DELAY_MS = 100;
 // The end check runs on the main thread clock, which may be slightly ahead of the audio clock.
@@ -26,6 +30,10 @@ export type EffectsStatus = { kind: "idle" | "loading" | "ready" } | { kind: "fa
 type AudioGraph = {
   context: AudioContext;
   master: GainNode;
+  /** Measures the signal that leaves the master. */
+  masterMeter: PeakMeter;
+  /** Gain the master moves to. */
+  masterVolume: number;
 };
 
 type Voice = {
@@ -40,8 +48,17 @@ type Voice = {
 type TrackChannel = {
   /** Sums the clips of the track. */
   input: GainNode;
-  /** Effects between the input and the master, `null` while the input is connected to the master directly. */
+  /** Effects between the input and the fader, `null` while the input is connected to the fader directly. */
   effects: EffectChainNode | null;
+  /** Volume, silent while the track is muted or another track is soloed. */
+  fader: GainNode;
+  panner: StereoPannerNode;
+  /** Measures the signal that the track sends to the master. */
+  meter: PeakMeter;
+  /** Gain the fader moves to. */
+  faderGain: number;
+  /** Position the panner moves to. */
+  pan: number;
   /** Clips the voices were scheduled for. */
   clips: readonly Clip[];
   voices: Set<Voice>;
@@ -49,8 +66,8 @@ type TrackChannel = {
 
 /**
  * Plays the project of the store. Every track gets a channel in the audio graph, which runs the clips of the track
- * through its effects. The clips are scheduled as buffer sources on the audio clock. Project changes take effect
- * immediately, also during playback.
+ * through its effects, fader and panner into the master. The clips are scheduled as buffer sources on the audio clock.
+ * Project changes take effect immediately, also during playback. Peak meters measure every channel and the master.
  */
 export class AudioEngine {
   private readonly getContext: () => AudioContext;
@@ -83,6 +100,12 @@ export class AudioEngine {
   getTransportState = (): TransportState => this.state;
 
   getEffectsStatus = (): EffectsStatus => this.effectsStatus;
+
+  /** @returns Latest peaks that the track sends to the master, silence for unknown tracks. */
+  getTrackPeaks = (trackId: TrackId): StereoPeaks => this.readPeaks(this.channels.get(trackId)?.meter);
+
+  /** @returns Latest peaks of the output. */
+  getMasterPeaks = (): StereoPeaks => this.readPeaks(this.graph?.masterMeter);
 
   /** Transport position in seconds that is audible right now. */
   getPosition = (): number => {
@@ -150,6 +173,7 @@ export class AudioEngine {
 
     if (this.graph) {
       this.syncChannels(this.graph);
+      this.syncMaster(this.graph);
       this.checkEnd();
     } else if (project.tracks.length > 0) {
       // Loads the effects before the first playback, so it starts with them.
@@ -160,10 +184,13 @@ export class AudioEngine {
   private getGraph(): AudioGraph {
     if (!this.graph) {
       const context = this.getContext();
-      const master = new GainNode(context);
+      const masterVolume = this.project.master.volume;
+      const master = new GainNode(context, { gain: masterVolume });
+      const masterMeter = new PeakMeter(context);
 
       master.connect(context.destination);
-      this.graph = { context, master };
+      master.connect(masterMeter.input);
+      this.graph = { context, master, masterMeter, masterVolume };
       this.syncChannels(this.graph);
       void this.loadEffects(this.graph);
     }
@@ -188,9 +215,10 @@ export class AudioEngine {
     this.syncChannels(graph);
   }
 
-  /** Creates and removes channels for the tracks of the project and updates their clips and effects. */
+  /** Creates and removes channels for the tracks of the project and updates their clips, effects and mixer settings. */
   private syncChannels(graph: AudioGraph): void {
     const trackIds = new Set(this.project.tracks.map(track => track.id));
+    const audibleTrackIds = getAudibleTrackIds(this.project);
 
     for (const [trackId, channel] of this.channels) {
       if (!trackIds.has(trackId)) {
@@ -199,6 +227,9 @@ export class AudioEngine {
         window.setTimeout(() => {
           channel.input.disconnect();
           channel.effects?.dispose();
+          channel.fader.disconnect();
+          channel.panner.disconnect();
+          channel.meter.dispose();
         }, CHANNEL_RELEASE_DELAY_MS);
       }
     }
@@ -207,11 +238,11 @@ export class AudioEngine {
     const rescheduleTime = Math.max(this.startTime, graph.context.currentTime + START_DELAY);
 
     for (const track of this.project.tracks) {
+      const faderGain = audibleTrackIds.has(track.id) ? track.volume : 0;
       let channel = this.channels.get(track.id);
 
       if (!channel) {
-        channel = { input: new GainNode(graph.context), effects: null, clips: [], voices: new Set() };
-        channel.input.connect(graph.master);
+        channel = createChannel(graph, faderGain, track.pan);
         this.channels.set(track.id, channel);
       }
 
@@ -219,10 +250,11 @@ export class AudioEngine {
         // The new node starts transparent and glides to the effects, so this does not click during playback.
         channel.effects = new EffectChainNode(graph.context);
         channel.input.disconnect();
-        channel.input.connect(channel.effects.node).connect(graph.master);
+        channel.input.connect(channel.effects.node).connect(channel.fader);
       }
 
       channel.effects?.update(track.effects);
+      syncChannelMixer(graph.context, channel, faderGain, track.pan);
 
       if (channel.clips !== track.clips) {
         channel.clips = track.clips;
@@ -233,6 +265,20 @@ export class AudioEngine {
         }
       }
     }
+  }
+
+  private syncMaster(graph: AudioGraph): void {
+    const { volume } = this.project.master;
+
+    if (graph.masterVolume !== volume) {
+      graph.masterVolume = volume;
+      graph.master.gain.setTargetAtTime(volume, graph.context.currentTime, MIXER_SMOOTHING_TIME);
+    }
+  }
+
+  private readPeaks(meter: PeakMeter | undefined): StereoPeaks {
+    // The analysers of a suspended context keep their last samples, which would freeze the meters.
+    return meter && this.graph?.context.state === "running" ? meter.getPeaks() : SILENT_PEAKS;
   }
 
   private startPlayback(graph: AudioGraph, position: number): void {
@@ -354,6 +400,39 @@ export class AudioEngine {
     for (const listener of this.listeners) {
       listener();
     }
+  }
+}
+
+/** Builds the nodes of a channel with the settings of its track, without a transition. */
+function createChannel(graph: AudioGraph, faderGain: number, pan: number): TrackChannel {
+  const { context } = graph;
+  const input = new GainNode(context);
+  // Like the effects, the fader plays mono clips on both channels, so they sound the same before the effects load.
+  const fader = new GainNode(context, {
+    gain: faderGain,
+    channelCount: 2,
+    channelCountMode: "explicit",
+    channelInterpretation: "speakers",
+  });
+  const panner = new StereoPannerNode(context, { pan });
+  const meter = new PeakMeter(context);
+
+  input.connect(fader).connect(panner).connect(graph.master);
+  panner.connect(meter.input);
+
+  return { input, effects: null, fader, panner, meter, faderGain, pan, clips: [], voices: new Set() };
+}
+
+/** Moves the fader and the panner to new settings. Only changes start a transition, so it is not restarted. */
+function syncChannelMixer(context: AudioContext, channel: TrackChannel, faderGain: number, pan: number): void {
+  if (channel.faderGain !== faderGain) {
+    channel.faderGain = faderGain;
+    channel.fader.gain.setTargetAtTime(faderGain, context.currentTime, MIXER_SMOOTHING_TIME);
+  }
+
+  if (channel.pan !== pan) {
+    channel.pan = pan;
+    channel.panner.pan.setTargetAtTime(pan, context.currentTime, MIXER_SMOOTHING_TIME);
   }
 }
 
